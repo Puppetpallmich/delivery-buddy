@@ -41,7 +41,8 @@ The app opens on the **Set up** screen. Everything here can be changed later in 
 4. Tap **Looks right. Open Google Maps**. The app puts the stops in order and opens the route.
 5. When a call card pops up over Maps, tap **Call** or **Dismiss**. If you leave it open, it closes when you mark the stop done or drive away from it.
 6. Google Maps takes 10 stops at a time. On longer routes, a popup offers the next part when you reach the end of one. If Maps then asks "Exit navigation?", tap **Yes** right away. If you miss it, open the next part from the app.
-7. When you're finished, tap **End run** in the app. This deletes the customer info from the phone.
+7. The app marks a stop done when you get there. If the next one is on the same block or in the same building, it waits until it's sure, or you can tap **Mark done** in the app.
+8. When you're finished, tap **End run** in the app. This deletes the customer info from the phone.
 
 Set up the run and make changes while parked.
 
