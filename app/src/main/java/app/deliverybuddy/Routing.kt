@@ -130,17 +130,16 @@ object MapsLinks {
     const val PER_LINK = 10
 
     /** No start point in the link, so that Maps begins turn-by-turn from where the phone is. */
-    fun links(places: List<Place>): List<String> = places.chunked(PER_LINK).map { part ->
+    fun link(part: List<Place>): String =
         "https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=${enc(part.last())}" +
             if (part.size > 1) "&waypoints=" + part.dropLast(1).joinToString("%7C") { enc(it) } else ""
-    }
 
     private fun enc(p: Place) = java.net.URLEncoder.encode(p.label, "UTF-8")
 }
 
 /** Decides, from the phone's position, which stops were visited and which reminders are due. */
 object Approach {
-    private const val ARRIVED = 150.0
+    const val ARRIVED = 150.0
     private const val NEARBY = 400.0
     private const val BESIDE = 250.0
 
@@ -165,6 +164,10 @@ object Approach {
         stops.filter { wants(it) && it.id !in fire && distance(it) <= BESIDE && speed < 4 }.forEach { fire += it.id }
         return Result(visited, fire)
     }
+
+    /** The stop the driver is parked at, done or not. Only the closest counts, since others can be just around the corner. */
+    fun stoppedAt(stops: List<Stop>, distance: (Stop) -> Double): Set<Long> =
+        setOfNotNull(stops.minByOrNull(distance)?.takeIf { distance(it) <= ARRIVED }?.id)
 
     /** Timed reminders count too, so getting there early doesn't mean the call comes too late. */
     private fun wants(s: Stop) = s.usesMiles && !s.reminded && !s.visited

@@ -4,7 +4,7 @@ An Android app for delivery drivers.
 
 - Take a photo of a delivery screen. The app reads the addresses, phone numbers, names and times on the phone itself, and you check and edit the list.
 - It picks a stop order that puts delivery times first and drive time second.
-- It opens the whole route in Google Maps, split into parts when there are more than 10 stops.
+- It opens the whole route in Google Maps, split into parts when there are more than 10 stops, and offers the next part when you reach the end of one.
 - A card with the customer's number and a Call button pops up over Maps, within a set distance of the stop or a set number of minutes before the delivery time, whichever comes first.
 - It checks this repository's releases for a newer version and offers to install it.
 

@@ -50,7 +50,8 @@ fun Stop.reminderText() = when (remind) {
 }
 fun trim(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 
-data class Run(val startedAt: Long, val source: String, val returnToStore: Boolean)
+/** [prompted] is how far the "start next part" popups have got; see [Parts]. */
+data class Run(val startedAt: Long, val source: String, val returnToStore: Boolean, val prompted: Int = 0)
 
 data class Data(val stops: List<Stop> = emptyList(), val run: Run? = null)
 
@@ -136,7 +137,7 @@ object Repo {
                 put("reminded", s.reminded); put("visited", s.visited)
             }
         }))
-        d.run?.let { put("run", JSONObject().put("at", it.startedAt).put("source", it.source).put("back", it.returnToStore)) }
+        d.run?.let { put("run", JSONObject().put("at", it.startedAt).put("source", it.source).put("back", it.returnToStore).put("prompted", it.prompted)) }
     }.toString()
 
     private fun readData(): Data {
@@ -152,7 +153,7 @@ object Repo {
                     o.optString("note"), o.lng("eta"), o.optBoolean("reminded"), o.optBoolean("visited"),
                 )
             },
-            j.optJSONObject("run")?.let { Run(it.getLong("at"), it.optString("source"), it.optBoolean("back", true)) },
+            j.optJSONObject("run")?.let { Run(it.getLong("at"), it.optString("source"), it.optBoolean("back", true), it.optInt("prompted")) },
         )
     }
 

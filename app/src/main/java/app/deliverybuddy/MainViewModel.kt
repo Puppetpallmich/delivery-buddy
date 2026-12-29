@@ -22,6 +22,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message = MutableStateFlow<String?>(null)
     /** Set once a route is ready and the screen should open Maps. */
     val launchRun = MutableStateFlow(false)
+    /** The part of the route the driver asked for, until any unfinished earlier stops are settled. */
+    val wantPart = MutableStateFlow<Int?>(null)
     val data: StateFlow<Data> = Repo.data
     val settings: StateFlow<Settings> = Repo.settings
 
@@ -109,12 +111,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun mapsLinks(): List<String> {
-        val d = data.value
-        val left = d.stops.filterNot { it.visited }.map { Place(it.found, it.lat ?: 0.0, it.lon ?: 0.0) }
-        val store = settings.value.storePlace.takeIf { d.run?.returnToStore == true }
-        return MapsLinks.links(left + listOfNotNull(store))
-    }
 
     fun endRun() {
         Reminders.cancelAll(getApplication())

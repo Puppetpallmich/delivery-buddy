@@ -27,6 +27,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -63,6 +64,7 @@ object Notes {
     private const val QUIET = "calls_quiet"
     const val TRACKING_ID = 1
     private const val PROBLEM_ID = 2
+    private const val PART_ID = 3
 
     fun createChannels(ctx: Context) {
         val m = ctx.getSystemService(NotificationManager::class.java)
@@ -88,6 +90,14 @@ object Notes {
         ctx, PROBLEM_ID, NotificationCompat.Builder(ctx, LOUD).setSmallIcon(R.drawable.ic_pin).setContentTitle("Call reminders need attention")
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(openApp(ctx)).setAutoCancel(true),
     )
+
+    fun nextPart(ctx: Context, n: NextPart, loud: Boolean) {
+        val text = listOf(n.text, n.warning).filter { it.isNotBlank() }.joinToString("\n")
+        val go = PendingIntent.getActivity(ctx, PART_ID, MainActivity.partIntent(ctx, n.next.number), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        post(ctx, PART_ID, NotificationCompat.Builder(ctx, if (loud) LOUD else QUIET).setSmallIcon(R.drawable.ic_pin).setContentTitle(n.title)
+            .setContentText(n.text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(go).setAutoCancel(true).addAction(0, "Start next part", go))
+    }
+    fun cancelNextPart(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(PART_ID)
 
     fun clearProblem(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(PROBLEM_ID)
     fun cancel(ctx: Context, s: Stop) = NotificationManagerCompat.from(ctx).cancel(idFor(s))
@@ -121,6 +131,7 @@ object Reminders {
     fun cancelAll(ctx: Context) {
         val alarms = ctx.getSystemService(AlarmManager::class.java)
         Repo.data.value.stops.forEach { alarms.cancel(pending(ctx, it.id)); Notes.cancel(ctx, it) }
+        Notes.cancelNextPart(ctx)
         Popup.closeAll()
     }
 
@@ -149,25 +160,37 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         if (id != 0L) Reminders.fire(ctx, id)
-        else if (Repo.dropOld()) { Popup.closeAll(); RunService.stop(ctx) }
+        else if (Repo.dropOld()) { Popup.closeAll(); Notes.cancelNextPart(ctx); RunService.stop(ctx) }
     }
 }
 
 /** The call card drawn on top of whatever app is open. Touches outside it still go to that app. */
 object Popup {
     private var root: LinearLayout? = null
+    private var partCard: View? = null
 
-    fun show(ctx: Context, s: Stop, reason: String): Boolean {
+    /** The newest customer goes on top, where it can't be cut off if several cards are open. The stack scrolls. */
+    fun show(ctx: Context, s: Stop, reason: String) = put(ctx) { it.addView(card(ctx, s, reason), 0) }
+
+    /** Goes below any customer cards, so it never pushes one off the screen. */
+    fun showNextPart(ctx: Context, n: NextPart): Boolean {
+        closeNextPart()
+        return put(ctx) { box -> nextPartCard(ctx, n).let { box.addView(it); partCard = it } }
+    }
+
+    fun closeNextPart() { partCard?.let { partCard = null; close(it) } }
+
+    private fun put(ctx: Context, add: (LinearLayout) -> Unit): Boolean {
         if (!canDrawOverlays(ctx)) return false
         return try {
             val box = root ?: LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }.also {
-                ctx.getSystemService(WindowManager::class.java).addView(it, WindowManager.LayoutParams(
+                ctx.getSystemService(WindowManager::class.java).addView(ScrollView(ctx).apply { addView(it) }, WindowManager.LayoutParams(
                     MATCH_PARENT, WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT,
                 ).apply { gravity = Gravity.BOTTOM; y = dp(ctx, 120) }) // clear of the Maps bottom bar
                 root = it
             }
-            box.addView(card(ctx, s, reason))
+            add(box)
             alert(ctx)
             true
         } catch (e: RuntimeException) { false }
@@ -177,11 +200,36 @@ object Popup {
 
     private fun close(card: View) { root?.removeView(card); if (root?.childCount == 0) detach() }
     private fun detach() {
-        root?.let { try { it.context.getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }
-        root = null
+        root?.let { try { it.context.getSystemService(WindowManager::class.java).removeView(it.parent as View) } catch (_: RuntimeException) {} }
+        root = null; partCard = null
     }
 
-    private fun card(ctx: Context, s: Stop, reason: String): View {
+    private fun card(ctx: Context, s: Stop, reason: String) = panel(ctx) { text, button ->
+        text(reason, 16f, 0xFF1B5E20.toInt(), true)
+        text(s.title, 22f, Color.BLACK, true)
+        if (s.name.isNotBlank()) text(s.address, 16f, 0xFF444444.toInt(), false)
+        text(s.phone.ifBlank { "No phone number saved" }, 20f, Color.BLACK, false)
+        button("Dismiss", 0xFF616161.toInt()) { Notes.cancel(ctx, s) }
+        if (s.phone.isNotBlank()) button("Call", 0xFF2E7D32.toInt()) {
+            if (s.id == Reminders.TEST_ID) Toast.makeText(ctx, "It works. A real one would call now.", Toast.LENGTH_LONG).show() else placeCall(ctx, s.phone)
+            Notes.cancel(ctx, s)
+        }
+    }
+
+    private fun nextPartCard(ctx: Context, n: NextPart) = panel(ctx) { text, button ->
+        text(n.title, 22f, Color.BLACK, true)
+        text(n.text, 16f, 0xFF444444.toInt(), false)
+        if (n.notDone.isNotEmpty()) text(n.warning, 16f, 0xFFB3261E.toInt(), true)
+        button("Later", 0xFF616161.toInt()) {} // the notification stays
+        button("Start next part", 0xFF1A56C4.toInt()) {
+            // Anything not marked done is settled in the app first.
+            val number = n.next.number
+            if (Parts.notDoneBefore(Repo.data.value, number).isEmpty()) Parts.start(ctx, number)
+            else try { ctx.startActivity(MainActivity.partIntent(ctx, number)) } catch (e: Exception) { Toast.makeText(ctx, "Open Delivery Buddy to start the next part", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun panel(ctx: Context, fill: (text: (String, Float, Int, Boolean) -> Unit, button: (String, Int, () -> Unit) -> Unit) -> Unit): View {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(ctx, 20).toFloat(); setStroke(dp(ctx, 2), 0xFF1B5E20.toInt()) }
@@ -189,25 +237,17 @@ object Popup {
             setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, 18), dp(ctx, 14))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6)) }
         }
-        fun text(t: String, size: Float, color: Int, bold: Boolean = false) = card.addView(TextView(ctx).apply {
+        fun text(t: String, size: Float, color: Int, bold: Boolean) = card.addView(TextView(ctx).apply {
             text = t; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
         })
-        text(reason, 16f, 0xFF1B5E20.toInt(), true)
-        text(s.title, 22f, Color.BLACK, true)
-        if (s.name.isNotBlank()) text(s.address, 16f, 0xFF444444.toInt())
-        text(s.phone.ifBlank { "No phone number saved" }, 20f, Color.BLACK)
-
-        val row = LinearLayout(ctx).apply { setPadding(0, dp(ctx, 10), 0, 0) }
+        val row = LinearLayout(ctx).apply { isBaselineAligned = false; setPadding(0, dp(ctx, 10), 0, 0) }
         fun button(label: String, color: Int, onTap: () -> Unit) = row.addView(Button(ctx).apply {
-            text = label; textSize = 20f; isAllCaps = false; setTextColor(Color.WHITE)
+            text = label; textSize = if (label.length > 8) 17f else 20f; isAllCaps = false; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { setColor(color); cornerRadius = dp(ctx, 14).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 60), 1f).apply { setMargins(dp(ctx, 4), 0, dp(ctx, 4), 0) }
-            setOnClickListener { onTap(); Notes.cancel(ctx, s); close(card) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 60), if (label.length > 8) 1.6f else 1f).apply { setMargins(dp(ctx, 4), 0, dp(ctx, 4), 0) }
+            setOnClickListener { onTap(); if (card === partCard) partCard = null; close(card) }
         })
-        button("Dismiss", 0xFF616161.toInt()) {}
-        if (s.phone.isNotBlank()) button("Call", 0xFF2E7D32.toInt()) {
-            if (s.id == Reminders.TEST_ID) Toast.makeText(ctx, "It works. A real one would call now.", Toast.LENGTH_LONG).show() else placeCall(ctx, s.phone)
-        }
+        fill(::text, ::button)
         card.addView(row)
         return card
     }

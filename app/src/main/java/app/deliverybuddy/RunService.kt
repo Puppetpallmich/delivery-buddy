@@ -53,6 +53,8 @@ class RunService : Service(), LocationListener {
         val r = Approach.step(d.stops, closest, if (l.hasSpeed()) l.speed.toDouble() else 0.0, ::dist)
         if (d.stops.any { !it.visited && it.id in r.visited }) Repo.update { x -> x.copy(stops = x.stops.map { if (it.id in r.visited) it.copy(visited = true) else it }) }
         for (id in r.fire) d.stops.firstOrNull { it.id == id }?.let { Reminders.fire(this, id, dist(it) / METERS_PER_MILE) }
+        val stopped = l.hasSpeed() && l.speed < 2
+        Parts.check(this, if (stopped) Approach.stoppedAt(d.stops, ::dist) else emptySet())
     }
 
     override fun onProviderDisabled(provider: String) {

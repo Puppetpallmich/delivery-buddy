@@ -27,7 +27,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -58,6 +60,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) { Root(vm) }
         }
+        if (savedInstanceState == null) readPart(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); readPart(intent) }
+
+    private fun readPart(i: Intent) { i.getIntExtra(PART, 0).let { if (it > 0) vm.wantPart.value = it } }
+
+    companion object {
+        private const val PART = "part"
+        fun partIntent(ctx: Context, number: Int): Intent = Intent(ctx, MainActivity::class.java).putExtra(PART, number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     override fun onStart() {
@@ -75,7 +87,7 @@ private const val MAPS = "com.google.android.apps.maps"
 
 private fun Context.locationOn() = getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
 
-private fun openMaps(ctx: Context, link: String) {
+fun openMaps(ctx: Context, link: String) {
     val i = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try { ctx.startActivity(Intent(i).setPackage(MAPS)) }
     catch (e: ActivityNotFoundException) {
@@ -117,8 +129,20 @@ private fun Root(vm: MainViewModel) {
             vm.launchRun.value = false
             RunService.start(ctx)
             Reminders.schedule(ctx)
-            openMaps(ctx, vm.mapsLinks().first())
+            Parts.start(ctx, 1)
         }
+    }
+    val wanted by vm.wantPart.collectAsStateWithLifecycle()
+    wanted?.let { number ->
+        val notDone = Parts.notDoneBefore(data, number)
+        if (Parts.of(data).none { it.number == number }) LaunchedEffect(number) { vm.wantPart.value = null }
+        else if (notDone.isEmpty()) LaunchedEffect(number) { vm.wantPart.value = null; Parts.start(ctx, number) }
+        else AlertDialog(
+            onDismissRequest = { vm.wantPart.value = null }, title = { Text("Are these done?") },
+            text = { Text(notDone.joinToString("\n") { "• ${it.title}" } + "\n\nThey come before part $number and aren't marked done. Part $number won't take you back to them.", Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton({ vm.wantPart.value = null; Parts.markDoneBefore(number); Parts.start(ctx, number) }) { Text("All done, start part $number") } },
+            dismissButton = { TextButton({ vm.wantPart.value = null }) { Text("Not yet") } },
+        )
     }
     BackHandler(showSettings && !setup) { showSettings = false }
     BackHandler(showAbout) { showAbout = false }
@@ -262,13 +286,13 @@ private fun StopCard(vm: MainViewModel, s: Stop) {
 
 private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
     item {
-        val ctx = LocalContext.current
-        val links = vm.mapsLinks()
+        val parts = Parts.of(data)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            links.forEachIndexed { i, l ->
-                Button({ openMaps(ctx, l) }, Modifier.fillMaxWidth().height(60.dp)) { Text(if (links.size == 1) "Open Google Maps" else "Open Google Maps, part ${i + 1} of ${links.size}") }
+            parts.forEach { p ->
+                val finished = p.left.isEmpty() && !p.endsAtStore
+                Button({ vm.wantPart.value = p.number }, Modifier.fillMaxWidth().height(60.dp), enabled = !finished) { Text(p.label + if (finished) " (done)" else "") }
             }
-            if (links.size > 1) Text("Google Maps only takes 10 stops at a time. Come back here for the next part.")
+            if (parts.size > 1) Text("Google Maps only takes 10 stops at a time. A popup offers the next part when you reach the end of one, or you can start it here.")
             Text(data.run?.source ?: "", style = MaterialTheme.typography.bodySmall)
             if (data.run?.source == REAL_TIMES) LinkText(ORS_CREDIT, style = MaterialTheme.typography.bodySmall)
         }
@@ -291,7 +315,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
                 })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.phone.isNotBlank()) Button({ placeCall(ctx, s.phone) }) { Text("Call ${s.phone}") }
-                    TextButton({ Repo.updateStop(s.id) { it.copy(visited = !it.visited) } }) { Text(if (s.visited) "Not done" else "Mark done") }
+                    TextButton({ Repo.updateStop(s.id) { it.copy(visited = !it.visited) }; Parts.check(ctx) }) { Text(if (s.visited) "Not done" else "Mark done") }
                 }
             }
         }

@@ -109,8 +109,55 @@ class LogicTest {
         assertTrue(all[1].paragraphs.joinToString("\n").contains("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"))
     }
 
+    private val shop = Place("Store", 0.0, 0.0)
+    private fun run(n: Int, back: Boolean = true, prompted: Int = 0, done: (Int) -> Boolean = { false }) =
+        Data(List(n) { Stop(it + 1L, "${it + 1} Main St", found = "${it + 1} Main St, New Salem, IL", visited = done(it + 1)) }, Run(0, "", back, prompted))
+    private fun links(d: Data) = Parts.of(d).map { Parts.link(d, it, shop) }
+
     @Test fun mapsLinksSplit() {
-        val l = MapsLinks.links(List(12) { Place("$it Main St, New Salem, IL", 0.0, 0.0) })
-        assertEquals(2, l.size); assertFalse(l[0].contains("origin")); assertTrue(l[1].contains("destination=11+Main+St")); assertEquals(8, Regex("%7C").findAll(l[0]).count())
+        val l = links(run(12)).map { it!! }
+        assertEquals(2, l.size); assertFalse(l[0].contains("origin")); assertTrue(l[0].contains("destination=10+Main+St")); assertEquals(8, Regex("%7C").findAll(l[0]).count())
+        assertTrue(l[1].contains("destination=Store")); assertTrue(l[1].contains("waypoints=11+Main+St"))
+        assertEquals(1, Parts.of(run(9)).size); assertEquals(1, Parts.of(run(10, back = false)).size); assertEquals(5, Parts.of(run(40)).size)
+    }
+    @Test fun partsKeepTheirNamesAsStopsGetDone() {
+        val d = run(12) { it <= 4 }
+        assertEquals(listOf("Open Google Maps, part 1 of 2", "Open Google Maps, part 2 of 2"), Parts.of(d).map { it.label })
+        assertTrue(links(d)[0]!!.contains("waypoints=5+Main+St"))
+        assertNull(links(run(12) { it <= 10 })[0]); assertEquals("Open Google Maps, part 2 of 2", Parts.of(run(12) { it <= 10 })[1].label)
+        assertEquals("Open Google Maps", Parts.of(run(4)).single().label)
+    }
+    @Test fun offersTheNextPartOnce() {
+        assertNull(Parts.due(run(12) { it <= 9 }))
+        val n = Parts.due(run(12) { it <= 10 })!!
+        assertEquals(1, n.finished.number); assertEquals(2, n.next.number); assertEquals("2 stops left in the next part.", n.text); assertEquals("", n.warning)
+        assertNull(Parts.due(run(12, prompted = n.level) { it <= 10 }))
+        assertNull(Parts.due(run(12, prompted = n.level) { true }))      // nothing after the final part
+        assertNull(Parts.due(run(8) { true }))
+        assertEquals("No more deliveries. The next part takes you back to the store.", Parts.due(run(10) { true })!!.text)
+    }
+    @Test fun threeParts() {
+        val a = Parts.due(run(23) { it <= 10 })!!
+        assertEquals("End of part 1 of 3", a.title); assertEquals("13 stops left in 2 parts.", a.text)
+        val b = Parts.due(run(23, prompted = a.level) { it <= 20 })!!
+        assertEquals(3, b.next.number); assertEquals("3 stops left in the next part.", b.text)
+        assertNull(Parts.due(run(23, prompted = b.level) { true }))
+    }
+    @Test fun parkingNearThePartsLastStopIsNotTheEnd() {
+        val d = run(12) { it <= 2 }
+        fun at(m: Map<Long, Double>) = Approach.stoppedAt(d.stops) { m[it.id] ?: 9e3 }
+        assertNull(Parts.due(d, at(mapOf(2L to 20.0, 10L to 110.0))))       // at stop 2, just marked done, and stop 10 is on the next block
+        assertNotNull(Parts.due(d, at(mapOf(2L to 110.0, 10L to 20.0))))
+        assertTrue(at(mapOf(10L to 200.0)).isEmpty())
+    }
+    @Test fun missedStopsAreNamedBeforeMovingOn() {
+        val d = run(12) { it <= 10 && it != 3 }
+        assertEquals(listOf(3L), Parts.due(d)!!.notDone.map { it.id }); assertEquals("Not marked done yet: 3 Main St", Parts.due(d)!!.warning)
+        assertEquals(listOf(3L), Parts.notDoneBefore(d, 2).map { it.id }); assertTrue(Parts.notDoneBefore(d, 1).isEmpty())
+        // Stopped at the last stop while earlier ones are open: still offered, and again once it's really done.
+        val stuck = Parts.due(run(12) { it < 3 }, setOf(10L))!!
+        assertEquals("Not marked done yet: 3 Main St, 4 Main St, 5 Main St and 5 more", stuck.warning)
+        assertNull(Parts.due(run(12, prompted = stuck.level) { it < 3 }, setOf(10L)))
+        assertNotNull(Parts.due(run(12, prompted = stuck.level) { it <= 10 }))
     }
 }
