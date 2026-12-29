@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+*.iml
+local.properties
+*.apk
+*.aab
+*.log
+# Signing keys and passwords never go in git
+signing/
+signing-backup/
+keystore.properties
+*.jks
+*.keystore
+*.p12
