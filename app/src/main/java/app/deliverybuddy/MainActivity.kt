@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -102,7 +103,14 @@ private fun Root(vm: MainViewModel) {
     val message by vm.message.collectAsStateWithLifecycle()
     val launch by vm.launchRun.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    var openLicense by rememberSaveable { mutableStateOf<Int?>(null) }
+    val licenses by produceState(emptyList<LicenseText>(), showAbout) { if (showAbout && value.isEmpty()) value = LicenseText.load(ctx) }
     val setup = !settings.setupDone
+    // Each page keeps its own place. A new run and About always open at the top.
+    val mainScroll = key(data.run?.startedAt) { rememberLazyListState() }
+    val settingsScroll = key(showSettings) { rememberLazyListState() }
+    val aboutScroll = key(showAbout) { rememberLazyListState() }
 
     LaunchedEffect(launch) {
         if (launch) {
@@ -113,17 +121,19 @@ private fun Root(vm: MainViewModel) {
         }
     }
     BackHandler(showSettings && !setup) { showSettings = false }
+    BackHandler(showAbout) { showAbout = false }
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(if (setup) "Set up" else if (showSettings) "Settings" else if (data.run != null) "Current run" else "Delivery Buddy") },
-            navigationIcon = { if (showSettings && !setup) IconButton(onClick = { showSettings = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            title = { Text(if (showAbout) "About and licenses" else if (setup) "Set up" else if (showSettings) "Settings" else if (data.run != null) "Current run" else "Delivery Buddy") },
+            navigationIcon = { if (showAbout) IconButton(onClick = { showAbout = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } else if (showSettings && !setup) IconButton(onClick = { showSettings = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             actions = { if (!showSettings && !setup) IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
         )
     }) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding(), if (showAbout) aboutScroll else if (setup || showSettings) settingsScroll else mainScroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
-                setup || showSettings -> item { SettingsPage(vm, settings, setup) { showSettings = false } }
+                showAbout -> aboutPage(licenses, openLicense) { openLicense = it }
+                setup || showSettings -> item { SettingsPage(vm, settings, setup, onAbout = { showAbout = true }) { showSettings = false } }
                 data.run != null -> runPage(vm, data)
                 else -> { item { UpdateCard(onlyIfFound = true) }; item { ScanButtons(vm) }; stopsPage(vm, data) }
             }
@@ -260,6 +270,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
             }
             if (links.size > 1) Text("Google Maps only takes 10 stops at a time. Come back here for the next part.")
             Text(data.run?.source ?: "", style = MaterialTheme.typography.bodySmall)
+            if (data.run?.source == REAL_TIMES) LinkText(ORS_CREDIT, style = MaterialTheme.typography.bodySmall)
         }
     }
     itemsIndexed(data.stops, key = { _, s -> s.id }) { i, s ->
@@ -301,7 +312,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
 // ---------------------------------------------------------------- settings and setup
 
 @Composable
-private fun SettingsPage(vm: MainViewModel, s: Settings, setup: Boolean, onClose: () -> Unit) {
+private fun SettingsPage(vm: MainViewModel, s: Settings, setup: Boolean, onAbout: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var store by rememberSaveable { mutableStateOf(s.store) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -367,6 +378,7 @@ private fun SettingsPage(vm: MainViewModel, s: Settings, setup: Boolean, onClose
         }
         OutlinedButton({ open(ctx, Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }) { Text("Open App info") }
         OutlinedButton({ Reminders.test(ctx) }) { Text("Show a test popup") }
+        OutlinedButton(onAbout) { Text("About and licenses") }
         if (setup) Button({
             if (s.storePlace == null || store.trim() != s.store) vm.message.value = "Save the store address first."
             else { Repo.saveSettings(vm.settings.value.copy(setupDone = true)); onClose() }

@@ -14,6 +14,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 const val METERS_PER_MILE = 1609.344
+const val REAL_TIMES = "Real drive times"
 
 fun meters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val h = sin(Math.toRadians(lat2 - lat1) / 2).pow(2) +
@@ -58,7 +59,7 @@ object DriveTimeSource {
                 else -> error("error $code")
             }
             val rows = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("durations")
-            DriveTimes(Array(p.size) { i -> DoubleArray(p.size) { j -> rows.getJSONArray(i).let { r -> if (r.isNull(j)) 1e7 else r.getDouble(j) } } }, "Real drive times")
+            DriveTimes(Array(p.size) { i -> DoubleArray(p.size) { j -> rows.getJSONArray(i).let { r -> if (r.isNull(j)) 1e7 else r.getDouble(j) } } }, REAL_TIMES)
         } finally {
             c.disconnect()
         }

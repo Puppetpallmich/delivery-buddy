@@ -101,6 +101,14 @@ class LogicTest {
         assertEquals(setOf(1L), step(s, c, 12.0, 650.0, 4000.0, 9e3).visited)
     }
 
+    @Test fun licenseTextsAreThere() {
+        val all = LicenseText.parse(java.io.File("src/main/assets/licenses.txt").readText())
+        assertTrue(all.size > 100); assertTrue(all.all { it.title.isNotBlank() && it.about.isNotBlank() && it.paragraphs.any(String::isNotBlank) })
+        val mit = all.first { it.title == "route-planner" }.paragraphs.joinToString("\n")
+        assertEquals(java.io.File("../LICENSE-route-planner.txt").readText().replace("\r\n", "\n").trim(), mit.trim())
+        assertTrue(all[1].paragraphs.joinToString("\n").contains("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"))
+    }
+
     @Test fun mapsLinksSplit() {
         val l = MapsLinks.links(List(12) { Place("$it Main St, New Salem, IL", 0.0, 0.0) })
         assertEquals(2, l.size); assertFalse(l[0].contains("origin")); assertTrue(l[1].contains("destination=11+Main+St")); assertEquals(8, Regex("%7C").findAll(l[0]).count())
