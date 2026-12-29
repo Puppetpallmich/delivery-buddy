@@ -29,7 +29,7 @@ data class Stop(
     val warning: String = "",
     /** Address text the driver confirmed despite a warning. */
     val acceptedFor: String = "",
-    /** The scanner was unsure which phone/time belongs here. */
+    /** The scanner was unsure which phone/time belongs here, or couldn't read one. */
     val scanNote: String = "",
     val etaAt: Long? = null,
     val reminded: Boolean = false,
@@ -37,6 +37,13 @@ data class Stop(
 ) {
     val remindAt: Long? get() = if (remind == Remind.TIME) dueAt?.minus(minutesBefore * 60_000L) else null
     val title: String get() = name.ifBlank { address }
+    /** Drops "nothing was read" notes once the driver has filled that in. */
+    fun settleNotes(): Stop {
+        var n = scanNote
+        if (phone.isNotBlank()) n = n.replace(OrderParser.NO_PHONE, "")
+        if (dueAt != null) n = n.replace(OrderParser.NO_TIME, "")
+        return if (n == scanNote) this else copy(scanNote = n.trim())
+    }
 }
 
 // What each kind of call reminder uses, and how it's described on screen.

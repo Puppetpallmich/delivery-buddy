@@ -33,7 +33,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addStop() = Repo.update { it.copy(stops = it.stops + blank(newId())) }
     fun remove(id: Long) = Repo.update { d -> d.copy(stops = d.stops.filterNot { it.id == id }) }
     fun edit(id: Long, f: (Stop) -> Stop) = Repo.updateStop(id) { old ->
-        f(old).let { if (it.address != old.address) it.copy(lat = null, lon = null, found = "", warning = "") else it }
+        f(old).let { if (it.address != old.address) it.copy(lat = null, lon = null, found = "", warning = "") else it }.settleNotes()
     }
     fun clear() = Repo.update { Data() }
 
@@ -55,7 +55,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 for (o in orders) {
                     val due = o.time?.resolve(now)
                     val i = stops.indexOfFirst { it.address.equals(o.address, ignoreCase = true) }
-                    if (i >= 0) stops[i] = stops[i].let { it.copy(phone = it.phone.ifBlank { o.phone }, name = it.name.ifBlank { o.name }, dueAt = it.dueAt ?: due) }
+                    if (i >= 0) stops[i] = stops[i].let {
+                        val filled = (it.phone.isBlank() && o.phone.isNotBlank()) || (it.dueAt == null && due != null)
+                        it.copy(phone = it.phone.ifBlank { o.phone }, name = it.name.ifBlank { o.name }, dueAt = it.dueAt ?: due, scanNote = if (filled) o.note else it.scanNote).settleNotes()
+                    }
                     else stops += blank(id++).copy(address = o.address, phone = o.phone, name = o.name, dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION, scanNote = o.note)
                 }
                 d.copy(stops = stops)

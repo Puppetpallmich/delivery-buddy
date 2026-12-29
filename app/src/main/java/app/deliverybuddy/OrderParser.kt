@@ -1,7 +1,6 @@
 package app.deliverybuddy
 
 import kotlin.math.abs
-import kotlin.math.hypot
 
 /** One line of text found in the photo, with its box in (straightened) image pixels. */
 data class TextLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -14,9 +13,13 @@ data class ScannedOrder(val address: String, val phone: String, val name: String
 /**
  * Turns the text in a photo of a delivery screen into orders. Works on tables (one order per row)
  * and on cards (address, phone, and time stacked up). Every address starts an order, then phones,
- * times, and names are matched to it by position. Unsure matches get a note for the driver.
+ * times, and names are matched to it by position. Unsure matches and missing
+ * numbers get a note for the driver.
  */
 object OrderParser {
+    const val NO_PHONE = "No phone number was read for this one. Type it in."
+    const val NO_TIME = "No delivery time was read for this one. Check the screen."
+
     private const val SUFFIX = "Street|St|Avenue|Ave|Av|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Court|Ct|Place|Pl|Parkway|Pkwy|Way|Circle|Cir|Terrace|Ter|Trail|Trl|Highway|Hwy|Square|Sq|Plaza|Plz|Alley|Aly|Curve|Path|Loop|Row|Run|Pass"
     private const val STATE = "[A-Z]{2}|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming"
     private const val DIR = "NE|NW|SE|SW|North|South|East|West|N|S|E|W"
@@ -68,6 +71,7 @@ object OrderParser {
         }
         if (addresses.isEmpty()) return emptyList()
 
+        val bottoms = HashMap<TextLine, Float>()
         val used = HashSet<TextLine>(addresses.map { it.first })
         val anchors = addresses.map { it.first }
         val full = addresses.map { (line, addr, text) ->
@@ -85,12 +89,16 @@ object OrderParser {
                     else if (!hasCity && CITY.matches(t)) { a += ", ${t.trim(' ', ',')}"; used += next; last = next; hasCity = true }
                 }
             }
+            bottoms[line] = last.bottom
             a.replace(Regex("""\s+"""), " ")
         }
 
-        val phoneFor = match(anchors, phones)
+        val blocks = anchors.map { Anchor(it, bottoms[it] ?: it.bottom) }
+        val phoneFor = match(blocks, phones)
         val bestTimes = if (times.any { it.score > 0 }) times.filter { it.score > 0 } else times.filter { it.score == 0 }
-        val timeFor = match(anchors, bestTimes)
+        val timeFor = match(blocks, bestTimes)
+        // Plenty of orders have no due time, so a missing one only stands out when most others have theirs.
+        val timesExpected = timeFor.count { it != null }.let { it >= 2 && it * 2 > anchors.size }
         val names = left.filter { (l, _) -> l !in anchors && l !in used }.flatMap { (l, t) -> t.split("|").map { it.trim() }.map { Hit(it, l) } }.filter { isName(it.value) }
 
         return anchors.mapIndexed { i, a ->
@@ -103,10 +111,13 @@ object OrderParser {
                 "phone number".takeIf { phoneFor[i]?.second == true },
                 "time".takeIf { timeFor[i]?.second == true },
             )
-            ScannedOrder(
-                full[i], phoneFor[i]?.first ?: "", name, timeFor[i]?.first,
-                if (unsure.isEmpty()) "" else "Not sure this ${unsure.joinToString(" and ")} goes with this address. Check it.",
+            val notes = listOfNotNull(
+                if (unsure.isEmpty()) null else "Not sure this ${unsure.joinToString(" and ")} goes with this address. Check it.",
+                NO_PHONE.takeIf { phoneFor[i] == null },
+                NO_TIME.takeIf { timeFor[i] == null && timesExpected },
             )
+            ScannedOrder(
+                full[i], phoneFor[i]?.first ?: "", name, timeFor[i]?.first, notes.joinToString(" "))
         }.distinctBy { it.address.lowercase() }
     }
 
@@ -114,27 +125,97 @@ object OrderParser {
 
     private fun sameRow(a: TextLine, b: TextLine) = abs(a.cy - b.cy) < 0.6f * maxOf(a.h, b.h)
 
-    /** For each address: the matching value, and whether that match was a guess. */
-    private fun <T> match(anchors: List<TextLine>, hits: List<Hit<T>>): List<Pair<T, Boolean>?> {
+    /**
+     * An address with the bottom of its last line (apartment or city). Phones and times are matched to it
+     * by where they sit, never by counting, so a store's own number can't push everyone else's down by one.
+     */
+    private class Anchor(val line: TextLine, val bottom: Float)
+    private enum class Side { ROW, BELOW, ABOVE }
+    /** One way the screen could be laid out: the usual [gap] from address to value, and how many addresses it fits. */
+    private class Layout(val side: Side, val gap: Float, val fits: Int)
+
+    /** For each address: the matching value, and whether that match was a guess. Null when nothing sits where it should. */
+    private fun <T> match(anchors: List<Anchor>, hits: List<Hit<T>>): List<Pair<T, Boolean>?> {
+        // Cards side by side: each column of cards is matched on its own.
+        val grid = anchors.any { a -> anchors.any { it !== a && sameRow(it.line, a.line) } }
+        if (!grid) return matchColumn(anchors, hits)
+        val h = anchors.map { it.line.h }.sorted()[anchors.size / 2]
+        val starts = mutableListOf<Float>()
+        for (x in anchors.map { it.line.left }.sorted()) if (starts.isEmpty() || x - starts.last() > 6 * h) starts += x
+        fun column(l: TextLine) = starts.indexOfLast { l.left >= it - 2 * h }.coerceAtLeast(0)
         val out = arrayOfNulls<Pair<T, Boolean>>(anchors.size)
-        val free = hits.toMutableList()
-        // 1. On the same row.
-        anchors.forEachIndexed { i, a ->
-            val rowMates = anchors.count { sameRow(it, a) }
-            if (rowMates == 1) free.filter { sameRow(it.line, a) }.minByOrNull { abs(it.line.left - a.left) }?.let { out[i] = it.value to false; free -= it }
+        for (c in starts.indices) {
+            val mine = anchors.indices.filter { column(anchors[it].line) == c }
+            // Two addresses on one row of the same column: too muddled to match.
+            if (mine.any { i -> mine.any { j -> i != j && sameRow(anchors[i].line, anchors[j].line) } }) continue
+            matchColumn(mine.map { anchors[it] }, hits.filter { column(it.line) == c }).forEachIndexed { k, v -> out[mine[k]] = v }
         }
-        val open = anchors.indices.filter { out[it] == null }
-        if (open.isEmpty() || free.isEmpty()) return out.toList()
-        // 2. Stacked in one column with exactly one each: same order top to bottom.
-        val oneColumn = open.all { i -> open.all { j -> i == j || !sameRow(anchors[i], anchors[j]) } }
-        if (oneColumn && open.size == free.size) {
-            open.zip(free.sortedBy { it.line.cy }).forEach { (i, h) -> out[i] = h.value to false }
-            return out.toList()
-        }
-        // 3. Otherwise closest first, and say so.
-        open.flatMap { i -> free.map { h -> Triple(i, h, hypot(h.line.left - anchors[i].left, (h.line.cy - anchors[i].cy) * 1.5f)) } }
-            .sortedBy { it.third }
-            .forEach { (i, h, d) -> if (out[i] == null && h in free && d < anchors[i].h * 14) { out[i] = h.value to true; free -= h } }
         return out.toList()
+    }
+
+    /** [anchors] run top to bottom. */
+    private fun <T> matchColumn(anchors: List<Anchor>, hits: List<Hit<T>>): List<Pair<T, Boolean>?> {
+        val n = anchors.size
+        if (n == 0 || hits.isEmpty()) return List(n) { null }
+        val h = anchors.map { it.line.h }.sorted()[n / 2]
+        val close = 1.2f * h
+
+        /** How far [hit] is from address [i] on that [side], or null if it isn't there or another address is in between. */
+        fun gap(i: Int, hit: Hit<T>, side: Side): Float? {
+            val a = anchors[i]; val l = hit.line
+            val onRow = sameRow(l, a.line)
+            return when (side) {
+                Side.ROW -> if (onRow) 0f else null
+                Side.BELOW -> (l.top - a.bottom).takeIf { !onRow && it > -0.4f * h && (i == n - 1 || (l.cy < anchors[i + 1].line.top && !sameRow(l, anchors[i + 1].line))) }?.coerceAtLeast(0f)
+                Side.ABOVE -> (a.line.top - l.bottom).takeIf { !onRow && it > -0.4f * h && (i == 0 || (l.cy > anchors[i - 1].bottom && !sameRow(l, anchors[i - 1].line))) }?.coerceAtLeast(0f)
+            }
+        }
+        fun layout(side: Side): Layout {
+            val gaps = anchors.indices.map { i -> hits.mapNotNull { gap(i, it, side) } }
+            fun fits(g: Float) = gaps.count { mine -> mine.any { abs(it - g) <= close } }
+            val best = gaps.flatten().sorted().maxByOrNull { fits(it) } ?: return Layout(side, 0f, 0)
+            return Layout(side, best, fits(best))
+        }
+
+        val row = layout(Side.ROW); val below = layout(Side.BELOW); val above = layout(Side.ABOVE)
+        var unclear = false
+        val use = if (row.fits > 0 && (row.fits * 2 >= hits.size || row.fits >= maxOf(below.fits, above.fits))) {
+            // One lucky row while another address has a value right under it isn't much to go on.
+            unclear = row.fits == 1 && anchors.indices.any { i -> hits.none { gap(i, it, Side.ROW) != null } && hits.any { x -> gap(i, x, Side.BELOW).let { it != null && it < 4 * h } && anchors.none { a -> sameRow(a.line, x.line) } } }
+            row
+        } else if (below.fits == 0 && above.fits == 0) return List(n) { null }
+        else if (below.fits == 0 || above.fits == 0) (if (above.fits == 0) below else above).also { unclear = it.fits < 2 }
+        else {
+            val near = if (above.gap < below.gap) above else below
+            val far = if (near === above) below else above
+            val muchCloser = near.gap * 2 < far.gap
+            when {
+                maxOf(near.fits, far.fits) < 2 -> { unclear = true; if (below.gap < 6 * h) below else near }
+                // Things that belong together sit together, even if a stray number makes the other way fit one more.
+                near.fits >= far.fits || (muchCloser && near.fits >= far.fits - 1) -> { unclear = near.fits < 2 || far.fits > near.fits || (far.fits == near.fits && near.gap * 1.4f > far.gap); near }
+                else -> { unclear = muchCloser; far }
+            }
+        }
+        if (n == 1 && use.side == Side.BELOW) unclear = use.gap > 5 * h
+
+        val out = arrayOfNulls<Pair<Hit<T>, Boolean>>(n)
+        for (i in 0 until n) {
+            val mine = hits.mapNotNull { x -> gap(i, x, use.side)?.let { x to abs(it - use.gap) } }.sortedWith(compareBy({ it.second }, { abs(it.first.line.left - anchors[i].line.left) }))
+            val (hit, off) = mine.firstOrNull() ?: continue
+            if (off > 3 * h || (use.fits < 2 && use.gap > 14 * h)) continue
+            val rival = mine.any { (x, o) -> o <= close && x.value != hit.value }
+            out[i] = hit to (unclear || off > close || rival)
+        }
+        // A photo taken at an angle can push a value just off its row.
+        if (use.side == Side.ROW) for (i in 0 until n) if (out[i] == null)
+            hits.filter { x -> out.none { it?.first === x } && anchors.none { sameRow(it.line, x.line) } && abs(x.line.cy - anchors[i].line.cy) < close }
+                .minByOrNull { abs(it.line.cy - anchors[i].line.cy) }?.let { out[i] = it to true }
+        // The values should line up with each other too. One off to the side may be something else.
+        val placed = out.filterNotNull().map { it.first.line }.filter { l -> anchors.none { it.line === l } }
+        if (placed.size >= 2) {
+            val left = placed.map { it.left }.sorted()[placed.size / 2]; val right = placed.map { it.right }.sorted()[placed.size / 2]
+            for (i in 0 until n) out[i]?.let { (x, _) -> if (x.line in placed && minOf(abs(x.line.left - left), abs(x.line.right - right)) > 6 * h) out[i] = x to true }
+        }
+        return out.map { m -> m?.let { it.first.value to it.second } }
     }
 }
