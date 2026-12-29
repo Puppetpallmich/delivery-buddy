@@ -80,6 +80,11 @@ private fun openMaps(ctx: Context, link: String) {
     }
 }
 
+private fun openWeb(ctx: Context, url: String) {
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    catch (e: ActivityNotFoundException) { Toast.makeText(ctx, "No web browser found. The address is $url", Toast.LENGTH_LONG).show() }
+}
+
 private fun open(ctx: Context, vararg intents: Intent) {
     for (i in intents) try { ctx.startActivity(i); return } catch (_: Exception) {}
     Toast.makeText(ctx, "Couldn't open that settings page", Toast.LENGTH_LONG).show()
@@ -322,7 +327,12 @@ private fun SettingsPage(vm: MainViewModel, s: Settings, setup: Boolean, onClose
             }
             HorizontalDivider()
             Text("Drive times", style = MaterialTheme.typography.titleMedium)
-            Text("With no key, the app estimates drive times from distance. For real road times, get a free key from openrouteservice.org and paste it here. The stops' map locations are then sent to that service, but no names or phone numbers.")
+            Text("With no key, the app estimates drive times from distance. For real road times, add a free openrouteservice key. The stops' map locations are then sent to that service, but no names or phone numbers.")
+            Text("1. Tap Get a free key and sign up.\n2. On your account page, tap the copy button next to the key. The version shown with stars won't work.\n3. Come back and paste it below.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ openWeb(ctx, "https://account.heigit.org/signup") }) { Text("Get a free key") }
+                TextButton({ openWeb(ctx, "https://account.heigit.org") }) { Text("I have an account") }
+            }
             TextField2("openrouteservice key (optional)", s.orsKey, Modifier.fillMaxWidth()) { Repo.saveSettings(vm.settings.value.copy(orsKey = it.trim())) }
         }
 
