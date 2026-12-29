@@ -45,7 +45,7 @@ object DriveTimeSource {
         val body = JSONObject()
             .put("locations", JSONArray(p.map { JSONArray(listOf(it.lon, it.lat)) }))
             .put("metrics", JSONArray(listOf("duration"))).toString()
-        val c = URL("https://api.openrouteservice.org/v2/matrix/driving-car").openConnection() as HttpURLConnection
+        val c = URL(BuildConfig.MATRIX_URL).openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 8_000; c.readTimeout = 12_000
             c.setRequestProperty("Authorization", key)

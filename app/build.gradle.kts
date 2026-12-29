@@ -23,6 +23,7 @@ android {
         versionName = (findProperty("vName") as String?) ?: "1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("String", "UPDATE_FEED", "\"$feed\"")
+        buildConfigField("String", "MATRIX_URL", "\"https://api.heigit.org/openrouteservice/v2/matrix/driving-car\"")
     }
 
     // Release signing: the key lives outside the source, in ../signing. Never put it in git.
@@ -44,11 +45,12 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
-        // Only for testing updates on the emulator: same key, but reads a fake release from this computer.
+        // Only for testing on the emulator: same key, but reads a fake release and fake drive times from this computer.
         create("updateTest") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             buildConfigField("String", "UPDATE_FEED", "\"http://10.0.2.2:8765/latest.json\"")
+            buildConfigField("String", "MATRIX_URL", "\"http://10.0.2.2:8765/matrix\"")
         }
     }
     compileOptions {
