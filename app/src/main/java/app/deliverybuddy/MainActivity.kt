@@ -140,7 +140,7 @@ private fun Root(vm: MainViewModel) {
         else AlertDialog(
             onDismissRequest = { vm.wantPart.value = null }, title = { Text("Are these done?") },
             text = { Text(notDone.joinToString("\n") { "• ${it.title}" } + "\n\nThey come before part $number and aren't marked done. Part $number won't take you back to them.", Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton({ vm.wantPart.value = null; Parts.markDoneBefore(number); Parts.start(ctx, number) }) { Text("All done, start part $number") } },
+            confirmButton = { TextButton({ vm.wantPart.value = null; Parts.markDoneBefore(ctx, number); Parts.start(ctx, number) }) { Text("All done, start part $number") } },
             dismissButton = { TextButton({ vm.wantPart.value = null }) { Text("Not yet") } },
         )
     }
@@ -315,7 +315,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
                 })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.phone.isNotBlank()) Button({ placeCall(ctx, s.phone) }) { Text("Call ${s.phone}") }
-                    TextButton({ Repo.updateStop(s.id) { it.copy(visited = !it.visited) }; Parts.check(ctx) }) { Text(if (s.visited) "Not done" else "Mark done") }
+                    TextButton({ Repo.updateStop(s.id) { it.copy(visited = !it.visited) }; if (!s.visited) Reminders.done(ctx, listOf(s)); Parts.check(ctx) }) { Text(if (s.visited) "Not done" else "Mark done") }
                 }
             }
         }

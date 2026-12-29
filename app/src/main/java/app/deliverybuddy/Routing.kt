@@ -169,6 +169,10 @@ object Approach {
     fun stoppedAt(stops: List<Stop>, distance: (Stop) -> Double): Set<Long> =
         setOfNotNull(stops.minByOrNull(distance)?.takeIf { distance(it) <= ARRIVED }?.id)
 
+    /** Delivered stops the driver has driven away from. Until then the card stays, in case the call hasn't been made. */
+    fun leftBehind(stops: List<Stop>, closest: Map<Long, Double>, distance: (Stop) -> Double): List<Stop> =
+        stops.filter { it.visited && (closest[it.id] ?: Double.MAX_VALUE) <= ARRIVED && distance(it) > BESIDE }
+
     /** Timed reminders count too, so getting there early doesn't mean the call comes too late. */
     private fun wants(s: Stop) = s.usesMiles && !s.reminded && !s.visited
 }

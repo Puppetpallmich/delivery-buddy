@@ -60,6 +60,9 @@ object Parts {
     fun check(ctx: Context, at: Set<Long> = emptySet()) {
         val n = due(Repo.data.value, at) ?: return
         moveTo(n.level)
+        // Old call cards would push this one off the screen. The stop the driver is at keeps its card, and so do later parts.
+        val old = of(Repo.data.value).take(n.finished.number).flatMap { it.stops }.filter { it.visited }
+        Reminders.done(ctx, old - n.finished.stops.last())
         val onScreen = Popup.showNextPart(ctx.applicationContext, n)
         Notes.nextPart(ctx, n, loud = !onScreen)
     }
@@ -73,8 +76,10 @@ object Parts {
         link(d, part, Repo.settings.value.storePlace)?.let { openMaps(ctx, it) }
     }
 
-    fun markDoneBefore(number: Int) {
-        val ids = notDoneBefore(Repo.data.value, number).map { it.id }.toSet()
+    fun markDoneBefore(ctx: Context, number: Int) {
+        val stops = notDoneBefore(Repo.data.value, number)
+        val ids = stops.map { it.id }.toSet()
+        Reminders.done(ctx, stops)
         Repo.update { d -> d.copy(stops = d.stops.map { if (it.id in ids) it.copy(visited = true) else it }) }
     }
 

@@ -143,6 +143,9 @@ object Reminders {
         show(ctx, s, if (miles != null) "%.1f miles away".format(Locale.US, miles) else "Delivery at ${clock(s.dueAt ?: 0)}")
     }
 
+    /** These stops are finished with, so their call cards and notifications go away. */
+    fun done(ctx: Context, stops: List<Stop>) = stops.forEach { Popup.closeFor(it.id); Notes.cancel(ctx, it) }
+
     fun test(ctx: Context) = show(ctx, Stop(TEST_ID, "123 Example Ave, Apt 4", "212-555-0100", "Test Customer"), "This is a test")
 
     private fun show(ctx: Context, s: Stop, reason: String) {
@@ -168,9 +171,15 @@ class AlarmReceiver : BroadcastReceiver() {
 object Popup {
     private var root: LinearLayout? = null
     private var partCard: View? = null
+    private val callCards = HashMap<Long, View>()
 
     /** The newest customer goes on top, where it can't be cut off if several cards are open. The stack scrolls. */
-    fun show(ctx: Context, s: Stop, reason: String) = put(ctx) { it.addView(card(ctx, s, reason), 0) }
+    fun show(ctx: Context, s: Stop, reason: String): Boolean {
+        closeFor(s.id)
+        return put(ctx) { box -> card(ctx, s, reason).let { box.addView(it, 0); callCards[s.id] = it } }
+    }
+
+    fun closeFor(id: Long) { callCards.remove(id)?.let { close(it) } }
 
     /** Goes below any customer cards, so it never pushes one off the screen. */
     fun showNextPart(ctx: Context, n: NextPart): Boolean {
@@ -201,7 +210,7 @@ object Popup {
     private fun close(card: View) { root?.removeView(card); if (root?.childCount == 0) detach() }
     private fun detach() {
         root?.let { try { it.context.getSystemService(WindowManager::class.java).removeView(it.parent as View) } catch (_: RuntimeException) {} }
-        root = null; partCard = null
+        root = null; partCard = null; callCards.clear()
     }
 
     private fun card(ctx: Context, s: Stop, reason: String) = panel(ctx) { text, button ->
@@ -246,7 +255,7 @@ object Popup {
             text = label; textSize = if (label.length > 8) 17f else 20f; isAllCaps = false; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { setColor(color); cornerRadius = dp(ctx, 14).toFloat() }
             layoutParams = LinearLayout.LayoutParams(0, dp(ctx, 60), if (label.length > 8) 1.6f else 1f).apply { setMargins(dp(ctx, 4), 0, dp(ctx, 4), 0) }
-            setOnClickListener { onTap(); if (card === partCard) partCard = null; close(card) }
+            setOnClickListener { onTap(); if (card === partCard) partCard = null; callCards.values.remove(card); close(card) }
         })
         fill(::text, ::button)
         card.addView(row)
