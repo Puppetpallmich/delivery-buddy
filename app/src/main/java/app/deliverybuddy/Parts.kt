@@ -72,6 +72,7 @@ object Parts {
         val d = Repo.data.value
         val part = of(d).getOrNull(number - 1) ?: return
         moveTo(2 * (number - 1))
+        Repo.update { x -> x.copy(run = x.run?.let { it.copy(part = maxOf(it.part, number)) }) }
         Popup.closeNextPart(); Notes.cancelNextPart(ctx)
         link(d, part, Repo.settings.value.storePlace)?.let { openMaps(ctx, it) }
     }

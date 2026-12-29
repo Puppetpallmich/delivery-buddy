@@ -71,9 +71,9 @@ class LogicTest {
     }
 
     private val stops = listOf(Stop(1, "a"), Stop(2, "b"), Stop(3, "c", remind = Remind.TIME))
-    private fun step(s: List<Stop>, c: MutableMap<Long, Double>, speed: Double, vararg d: Double) = Approach.step(s, c, speed) { d[(it.id - 1).toInt()] }
+    private fun step(s: List<Stop>, c: Approach.Trail, speed: Double, vararg d: Double) = Approach.step(s, c, speed) { d[(it.id - 1).toInt()] }
     @Test fun remindsForNextStopOnly() {
-        val c = HashMap<Long, Double>()
+        val c = Approach.Trail()
         assertEquals(listOf(1L), step(stops, c, 12.0, 780.0, 500.0, 100.0).fire)             // passing near 2: no call yet
         assertEquals(emptyList<Long>(), step(stops.map { if (it.id == 1L) it.copy(reminded = true) else it }, c, 12.0, 700.0, 200.0, 9e3).fire)
         val r = step(stops.map { if (it.id == 1L) it.copy(reminded = true) else it }, c, 0.0, 50.0, 700.0, 9e3)
@@ -81,22 +81,22 @@ class LogicTest {
     }
     @Test fun timedStopAlsoRemindsWhenClose() {
         val timed = listOf(Stop(1, "a", remind = Remind.TIME, dueAt = at(19, 0)), Stop(2, "b", remind = Remind.OFF))
-        val c = HashMap<Long, Double>()
+        val c = Approach.Trail()
         assertTrue(step(timed, c, 12.0, 900.0, 9e3).fire.isEmpty())                                   // outside half a mile
         assertEquals(listOf(1L), step(timed, c, 12.0, 780.0, 9e3).fire)
         assertTrue(step(timed.map { it.copy(reminded = true) }, c, 12.0, 700.0, 9e3).fire.isEmpty())  // the clock or the distance got there first: only once
         assertTrue(step(timed.map { it.copy(visited = true) }, c, 0.0, 50.0, 50.0).fire.isEmpty())    // already done
     }
-    @Test fun noReminderMeansNoPopup() = assertTrue(step(stops.map { it.copy(remind = Remind.OFF) }, HashMap(), 0.0, 50.0, 50.0, 50.0).fire.isEmpty())
+    @Test fun noReminderMeansNoPopup() = assertTrue(step(stops.map { it.copy(remind = Remind.OFF) }, Approach.Trail(), 0.0, 50.0, 50.0, 50.0).fire.isEmpty())
     @Test fun reminderWording() {
         val s = Stop(1, "a", dueAt = at(19, 0), remind = Remind.TIME)
         assertEquals("Reminder at 6:55 PM or 0.5 miles away, whichever comes first", s.reminderText())
         assertEquals("Reminder at 0.5 miles away", s.copy(remind = Remind.LOCATION).reminderText())
         assertEquals("No reminder", s.copy(remind = Remind.OFF).reminderText())
     }
-    @Test fun outOfOrderStopStillReminds() = assertEquals(listOf(2L), step(stops, HashMap(), 1.0, 5000.0, 90.0, 9e3).fire)
+    @Test fun outOfOrderStopStillReminds() = assertEquals(listOf(2L), step(stops, Approach.Trail(), 1.0, 5000.0, 90.0, 9e3).fire)
     @Test fun mapPinABlockOffStillCountsAsVisited() {
-        val c = HashMap<Long, Double>(); val s = stops.map { it.copy(reminded = true) }
+        val c = Approach.Trail(); val s = stops.map { it.copy(reminded = true) }
         assertTrue(step(s, c, 5.0, 300.0, 5000.0, 9e3).visited.isEmpty())
         assertEquals(setOf(1L), step(s, c, 12.0, 650.0, 4000.0, 9e3).visited)
     }

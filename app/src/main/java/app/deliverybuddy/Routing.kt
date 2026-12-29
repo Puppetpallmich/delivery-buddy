@@ -142,32 +142,89 @@ object Approach {
     const val ARRIVED = 150.0
     private const val NEARBY = 400.0
     private const val BESIDE = 250.0
+    /** Stops this close to each other can both be in reach at once, so being in reach of the second proves nothing. */
+    private const val NEIGHBORS = 2 * ARRIVED
+    /** The same address or building, give or take a map pin. */
+    private const val SAME_SPOT = 40.0
+    /** This far away, a neighbor that was in reach is behind the driver, even with a detour around the block. */
+    private const val WELL_AWAY = 800.0
+    private const val CLEARLY_NEARER = 25.0
+    private const val PARKED_MS = 60_000L
 
     class Result(val visited: Set<Long>, val fire: List<Long>)
+
+    /** What's remembered between positions. */
+    class Trail {
+        /** The nearest the driver got to each stop. */
+        val closest = HashMap<Long, Double>()
+        internal val hereSince = HashMap<Long, Long>()
+        internal val nearerSince = HashMap<Long, Long>()
+        internal var open = -1
+    }
+
+    private fun apart(a: Stop, b: Stop) = if (a.lat != null && a.lon != null && b.lat != null && b.lon != null) meters(a.lat, a.lon, b.lat, b.lon) else Double.MAX_VALUE
 
     /**
      * Only the next stop's reminder goes off by distance, so driving past stop 5 on the way to
      * stop 1 doesn't ask for a call. Stopping right beside a later stop still does.
-     * [closest] remembers the nearest the driver got to each stop and is updated here.
+     *
+     * Getting to a stop marks it done, but not the one next door: that takes parking nearer to it, staying long enough
+     * for another delivery at the same address ([doorMs]), or driving well away. The first [open] stops are in the parts
+     * started so far. One next door in a later part is left for the driver to mark, or it would drop out of that part's route.
      */
-    fun step(stops: List<Stop>, closest: MutableMap<Long, Double>, speed: Double, distance: (Stop) -> Double): Result {
+    fun step(stops: List<Stop>, trail: Trail, speed: Double, now: Long = 0, doorMs: Long = 180_000, open: Int = stops.size, distance: (Stop) -> Double): Result {
         val visited = stops.filter { it.visited }.map { it.id }.toMutableSet()
         val fire = mutableListOf<Long>()
-        while (true) {
-            val next = stops.firstOrNull { it.id !in visited } ?: break
-            val d = distance(next)
-            val c = minOf(closest[next.id] ?: Double.MAX_VALUE, d)
-            closest[next.id] = c
-            if (wants(next) && d <= next.miles * METERS_PER_MILE) fire += next.id
-            if (d <= ARRIVED || (c <= NEARBY && d >= c + 300)) visited += next.id else break
+        val closest = trail.closest
+        if (trail.open != open) { // a new part: what happened before it doesn't count toward its stops
+            trail.open = open
+            stops.filter { it.id !in visited }.forEach { closest -= it.id; trail.hereSince -= it.id; trail.nearerSince -= it.id }
+        }
+        fun near(s: Stop) = stops.filter { it.id in visited && it.id != s.id && apart(it, s) <= NEIGHBORS }
+        var passedOne = false // looking beyond a neighbor the driver has left but that isn't settled yet
+        for ((i, s) in stops.withIndex()) {
+            if (s.id in visited) continue
+            val d = distance(s)
+            val c = minOf(closest[s.id] ?: Double.MAX_VALUE, d)
+            closest[s.id] = c
+            if (wants(s) && d <= s.miles * METERS_PER_MILE) fire += s.id
+            val others = near(s)
+            if (others.isEmpty()) {
+                val left = c <= NEARBY && d >= c + 300
+                if (if (passedOne) d <= ARRIVED && speed < 2 else d <= ARRIVED || (left && i < open)) {
+                    visited += s.id
+                    if (passedOne) stops.take(minOf(i, open)).forEach { if (it.id !in visited) visited += it.id }
+                } else if (left && i >= open) passedOne = true
+                else break
+            } else {
+                val here = d <= ARRIVED
+                if (here) trail.hereSince.putIfAbsent(s.id, now) else if (d > BESIDE) trail.hereSince -= s.id
+                if (!here || others.any { distance(it) - d < CLEARLY_NEARER }) trail.nearerSince -= s.id
+                else if (speed < 2) trail.nearerSince.putIfAbsent(s.id, now)
+                val parked = trail.nearerSince[s.id]?.let { now - it >= PARKED_MS } == true
+                val stayed = others.any { apart(it, s) <= SAME_SPOT } && here && now - trail.hereSince.getValue(s.id) >= doorMs
+                if (i < open && (parked || stayed || (c <= ARRIVED && d >= WELL_AWAY))) visited += s.id
+                else if (c <= ARRIVED && d > BESIDE) passedOne = true
+                else {
+                    // More neighbors in a row: remember that they were in reach, so they don't get stuck later.
+                    for (n in stops.drop(i + 1)) { if (n.id in visited) continue; if (near(n).isEmpty()) break; closest[n.id] = minOf(closest[n.id] ?: Double.MAX_VALUE, distance(n)) }
+                    break
+                }
+            }
         }
         stops.filter { wants(it) && it.id !in fire && distance(it) <= BESIDE && speed < 4 }.forEach { fire += it.id }
         return Result(visited, fire)
     }
 
-    /** The stop the driver is parked at, done or not. Only the closest counts, since others can be just around the corner. */
-    fun stoppedAt(stops: List<Stop>, distance: (Stop) -> Double): Set<Long> =
-        setOfNotNull(stops.minByOrNull(distance)?.takeIf { distance(it) <= ARRIVED }?.id)
+    /**
+     * The stop the driver is parked at, done or not. Only the closest counts, since others can be just around the corner,
+     * along with any at the same address. One next door to a finished stop has to wait until [step] is sure.
+     */
+    fun stoppedAt(stops: List<Stop>, distance: (Stop) -> Double): Set<Long> {
+        val at = stops.minByOrNull(distance)?.takeIf { distance(it) <= ARRIVED } ?: return emptySet()
+        if (!at.visited && stops.any { it.visited && apart(it, at) <= NEIGHBORS && apart(it, at) > SAME_SPOT }) return emptySet()
+        return stops.filter { it.id == at.id || apart(it, at) <= SAME_SPOT }.map { it.id }.toSet()
+    }
 
     /** Delivered stops the driver has driven away from. Until then the card stays, in case the call hasn't been made. */
     fun leftBehind(stops: List<Stop>, closest: Map<Long, Double>, distance: (Stop) -> Double): List<Stop> =
