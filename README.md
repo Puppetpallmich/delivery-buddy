@@ -36,11 +36,11 @@ The app opens on the **Set up** screen. Everything here can be changed later in 
 ## Doing a run
 
 1. Tap **Take a picture of the delivery screen**. You can also use **Pick a photo** or **Type one in**.
-2. Check every address, phone number and time against the screen. Photos can be misread, and one wrong digit means the wrong house.
+2. Check every address, phone number and time against the screen. Photos can be misread, and one wrong digit means the wrong house. A red note marks a phone number the app couldn't read, or one it isn't sure belongs to that address.
 3. To change when a delivery's call reminder goes off, tap the arrow on its card.
 4. Tap **Looks right. Open Google Maps**. The app puts the stops in order and opens the route.
-5. When a call card pops up over Maps, tap **Call** or **Dismiss**.
-6. Google Maps takes 10 stops at a time. On longer routes, a popup offers the next part when you reach the end of one.
+5. When a call card pops up over Maps, tap **Call** or **Dismiss**. If you leave it open, it closes when you mark the stop done or drive away from it.
+6. Google Maps takes 10 stops at a time. On longer routes, a popup offers the next part when you reach the end of one. If Maps then asks "Exit navigation?", tap **Yes** right away. If you miss it, open the next part from the app.
 7. When you're finished, tap **End run** in the app. This deletes the customer info from the phone.
 
 Set up the run and make changes while parked.
