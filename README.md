@@ -8,11 +8,66 @@ An Android app for delivery drivers.
 - A card with the customer's number and a Call button pops up over Maps, within a set distance of the stop or a set number of minutes before the delivery time, whichever comes first.
 - It checks this repository's releases for a newer version and offers to install it.
 
+## Download and install
+
+You need an Android phone (Android 8 or newer) with Google Maps. There is no iPhone version.
+
+1. On the phone, open the [latest release](https://github.com/Puppetpallmich/delivery-buddy/releases/latest).
+2. Under **Assets**, tap the file ending in `.apk` to download it.
+3. Open the downloaded file. The first time, Android asks you to allow installs from your browser or file manager. Turn that on, then go back.
+4. Tap **Install**. Google Play Protect may stop to offer a scan, because the app isn't from the Play Store. You can let it scan, or look under **More details** for the option to install without scanning.
+
+Only download the app from this page.
+
+## First-time setup
+
+The app opens on the **Set up** screen. Everything here can be changed later in **Settings** (the gear).
+
+1. Type the store's address with the city and state, then tap **Save store address**.
+2. Go down the **Permissions** list and turn on each one:
+   - **Location:** choose **Precise** and **While using the app**.
+   - **Notifications:** a backup in case a popup can't show.
+   - **Phone:** optional. With it, **Call** dials right away. Without it, the dialer opens with the number filled in.
+   - **Location for Google Maps:** open Google Maps once and allow location there. If you skip this, Maps can drop every stop after the first on your first run.
+   - **Popup over Google Maps:** find Delivery Buddy in the list and turn it on. If it's grayed out, tap **Open App info**, then the three dots at the top, then **Allow restricted settings**, and try again.
+   - **Keep running in the background:** on a Samsung, also go to **Settings > Battery > Background usage limits > Never sleeping apps** and add Delivery Buddy.
+3. Tap **Show a test popup** to check that popups work, then tap **Done**.
+
+## Doing a run
+
+1. Tap **Take a picture of the delivery screen**. You can also use **Pick a photo** or **Type one in**.
+2. Check every address, phone number and time against the screen. Photos can be misread, and one wrong digit means the wrong house.
+3. To change when a delivery's call reminder goes off, tap the arrow on its card.
+4. Tap **Looks right. Open Google Maps**. The app puts the stops in order and opens the route.
+5. When a call card pops up over Maps, tap **Call** or **Dismiss**.
+6. Google Maps takes 10 stops at a time. On longer routes, a popup offers the next part when you reach the end of one.
+7. When you're finished, tap **End run** in the app. This deletes the customer info from the phone.
+
+Set up the run and make changes while parked.
+
+## Add your own drive-time key (optional)
+
+The app works without a key and estimates drive times from distance. A free [openrouteservice](https://openrouteservice.org) key gives it real road times.
+
+1. In **Settings**, under **Drive times**, tap **Get a free key**, or go to [account.heigit.org/signup](https://account.heigit.org/signup). Create an account.
+2. On your [account page](https://account.heigit.org), tap the copy button next to the key. The version shown with stars won't work.
+3. Paste it into **openrouteservice key (optional)** in the app's Settings. It saves by itself.
+
+To stop using the key, clear that box. Keep your key private, and don't post it in this repository.
+
+With a key, the map locations of your stops are sent to openrouteservice, but no names, phone numbers or written addresses. Its [terms](https://account.heigit.org/info/tos) limit sending personal data and set how much you can use it, so read them first.
+
+## Updates
+
+The app checks for a new version when it opens. Tap **Download update**, then **Install update**. The first time, Android asks you to allow installs from Delivery Buddy. Your settings are kept.
+
+To check yourself, go to **Settings > App updates > Check for updates**. Updates wait until the current run is over.
+
 ## Privacy
 
 Photos are read on the phone and never sent anywhere. Pictures taken in the app are deleted afterwards. The text reader, Google's ML Kit, sends Google technical data about how it runs (such as phone model, app version, speed and errors), but not the photos or their text. Delivery details are stored only on the phone and are deleted when the run ends, or after 12 hours without changes. Addresses are looked up with Android's built-in geocoder and passed to Google Maps. If you add an openrouteservice key, the map locations of the stops (no names or phone numbers) are sent to that service for real drive times.
 
-## Building
+## Building it yourself
 
 You need JDK 17, Gradle 8.9 and the Android SDK (platform 35).
 
