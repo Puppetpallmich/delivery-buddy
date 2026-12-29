@@ -30,6 +30,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -190,9 +192,10 @@ private fun StartButton(vm: MainViewModel, data: Data) {
 @Composable
 private fun StopCard(vm: MainViewModel, s: Stop) {
     var pickTime by remember { mutableStateOf(false) }
+    var showReminder by rememberSaveable { mutableStateOf(false) }
     val needsLook = s.warning.isNotBlank() && s.acceptedFor != s.address
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextField2("Address", s.address, Modifier.weight(1f), error = needsLook) { v -> vm.edit(s.id) { it.copy(address = v) } }
                 IconButton({ vm.remove(s.id) }) { Icon(Icons.Filled.Close, "Remove this stop") }
@@ -209,19 +212,23 @@ private fun StopCard(vm: MainViewModel, s: Stop) {
                 TextField2("Phone", s.phone, Modifier.weight(1f), KeyboardType.Phone) { v -> vm.edit(s.id) { it.copy(phone = v) } }
                 TextField2("Name", s.name, Modifier.weight(1f)) { v -> vm.edit(s.id) { it.copy(name = v) } }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton({ pickTime = true }) { Text(s.dueAt?.let { "Deliver by ${clock(it)}" } ?: "Set a delivery time") }
-                if (s.dueAt != null) TextButton({ vm.edit(s.id) { it.copy(dueAt = null, remind = if (it.remind == Remind.TIME) Remind.LOCATION else it.remind) } }) { Text("Remove") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton({ pickTime = true }, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(s.dueAt?.let { "Due ${clock(it)}" } ?: "Set due time") }
+                TextButton({ showReminder = !showReminder }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    val parts = listOfNotNull(if (s.usesTime) s.remindAt?.let(::clock) ?: "set due time" else null, if (s.usesMiles) "${trim(s.miles)} mi" else null)
+                    Text("Reminder: " + parts.joinToString(" or ").ifEmpty { "none" }, Modifier.weight(1f))
+                    Icon(if (showReminder) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (showReminder) "Hide reminder choices" else "Change reminder")
+                }
             }
-            Text("Call reminder", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showReminder) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(s.remind == Remind.LOCATION, { vm.edit(s.id) { it.copy(remind = Remind.LOCATION) } }, { Text(Remind.LOCATION.chip) })
                 FilterChip(s.remind == Remind.TIME, { if (s.dueAt == null) pickTime = true; vm.edit(s.id) { it.copy(remind = Remind.TIME) } }, { Text(Remind.TIME.chip) })
                 FilterChip(s.remind == Remind.OFF, { vm.edit(s.id) { it.copy(remind = Remind.OFF) } }, { Text(Remind.OFF.chip) })
             }
-            if (s.usesTime) NumberField("Minutes before", s.minutesBefore.toDouble(), whole = true) { v -> vm.edit(s.id) { it.copy(minutesBefore = v.toInt()) } }
-            if (s.usesMiles) NumberField("Miles away", s.miles) { v -> vm.edit(s.id) { it.copy(miles = v) } }
-            if (s.usesTime) Text(s.reminderText())
+            if (showReminder && s.remind != Remind.OFF) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (s.usesTime) NumberField("Minutes before", s.minutesBefore.toDouble(), Modifier.weight(1f), whole = true) { v -> vm.edit(s.id) { it.copy(minutesBefore = v.toInt()) } }
+                if (s.usesMiles) NumberField("Miles away", s.miles, Modifier.weight(1f)) { v -> vm.edit(s.id) { it.copy(miles = v) } }
+            }
         }
     }
     if (pickTime) {
@@ -233,7 +240,10 @@ private fun StopCard(vm: MainViewModel, s: Stop) {
                 val due = ClockTime(if (t.hour % 12 == 0) 12 else t.hour % 12, t.minute, t.hour >= 12).resolve(System.currentTimeMillis())
                 vm.edit(s.id) { it.copy(dueAt = due, remind = Remind.TIME) }; pickTime = false
             }) { Text("Set") } },
-            dismissButton = { TextButton({ pickTime = false }) { Text("Cancel") } },
+            dismissButton = {
+                if (s.dueAt != null) TextButton({ vm.edit(s.id) { it.copy(dueAt = null, remind = if (it.remind == Remind.TIME) Remind.LOCATION else it.remind) }; pickTime = false }) { Text("Remove time") }
+                TextButton({ pickTime = false }) { Text("Cancel") }
+            },
         )
     }
 }
@@ -386,12 +396,12 @@ private fun TextField2(label: String, value: String, modifier: Modifier, type: K
 
 
 @Composable
-private fun NumberField(label: String, value: Double, whole: Boolean = false, onChange: (Double) -> Unit) {
+private fun NumberField(label: String, value: Double, modifier: Modifier = Modifier.fillMaxWidth(), whole: Boolean = false, onChange: (Double) -> Unit) {
     var text by remember { mutableStateOf(trim(value)) }
     val parsed = text.toDoubleOrNull()?.takeIf { it in 0.0..500.0 && (!whole || it == it.toInt().toDouble()) }
     OutlinedTextField(
         text, { t -> text = t; t.toDoubleOrNull()?.takeIf { it in 0.0..500.0 && (!whole || it == it.toInt().toDouble()) }?.let(onChange) },
-        Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, isError = parsed == null,
+        modifier, label = { Text(label) }, singleLine = true, isError = parsed == null,
         keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal),
     )
 }
