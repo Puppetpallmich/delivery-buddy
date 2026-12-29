@@ -16,8 +16,12 @@ class NextPart(val finished: Part, val next: Part, val level: Int, val stopsLeft
         1 -> "1 stop left in the next part."
         else -> if (next.number == next.of) "$stopsLeft stops left in the next part." else "$stopsLeft stops left in ${next.of - finished.number} parts."
     }
+    /** Maps asks this for a few seconds if it's still giving directions, and stays on the old route if nobody answers. */
+    val mapsTip get() = MAPS_TIP
     val warning get() = if (notDone.isEmpty()) "" else "Not marked done yet: " + notDone.take(3).joinToString { it.title } + if (notDone.size > 3) " and ${notDone.size - 3} more" else ""
 }
+
+const val MAPS_TIP = "If Google Maps asks \"Exit navigation?\", tap Yes right away. If you miss it, open the next part from Delivery Buddy."
 
 object Parts {
     fun of(d: Data): List<Part> {

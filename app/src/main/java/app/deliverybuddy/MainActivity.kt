@@ -292,7 +292,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
                 val finished = p.left.isEmpty() && !p.endsAtStore
                 Button({ vm.wantPart.value = p.number }, Modifier.fillMaxWidth().height(60.dp), enabled = !finished) { Text(p.label + if (finished) " (done)" else "") }
             }
-            if (parts.size > 1) Text("Google Maps only takes 10 stops at a time. A popup offers the next part when you reach the end of one, or you can start it here.")
+            if (parts.size > 1) Text("Google Maps only takes 10 stops at a time. A popup offers the next part when you reach the end of one, or you can start it here. $MAPS_TIP")
             Text(data.run?.source ?: "", style = MaterialTheme.typography.bodySmall)
             if (data.run?.source == REAL_TIMES) LinkText(ORS_CREDIT, style = MaterialTheme.typography.bodySmall)
         }

@@ -92,7 +92,7 @@ object Notes {
     )
 
     fun nextPart(ctx: Context, n: NextPart, loud: Boolean) {
-        val text = listOf(n.text, n.warning).filter { it.isNotBlank() }.joinToString("\n")
+        val text = listOf(n.text, n.warning, n.mapsTip).filter { it.isNotBlank() }.joinToString("\n")
         val go = PendingIntent.getActivity(ctx, PART_ID, MainActivity.partIntent(ctx, n.next.number), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         post(ctx, PART_ID, NotificationCompat.Builder(ctx, if (loud) LOUD else QUIET).setSmallIcon(R.drawable.ic_pin).setContentTitle(n.title)
             .setContentText(n.text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(go).setAutoCancel(true).addAction(0, "Start next part", go))
@@ -220,6 +220,7 @@ object Popup {
         text(n.title, 22f, Color.BLACK, true)
         text(n.text, 16f, 0xFF444444.toInt(), false)
         if (n.notDone.isNotEmpty()) text(n.warning, 16f, 0xFFB3261E.toInt(), true)
+        text(n.mapsTip, 16f, Color.BLACK, true)
         button("Later", 0xFF616161.toInt()) {} // the notification stays
         button("Start next part", 0xFF1A56C4.toInt()) {
             // Anything not marked done is settled in the app first.
