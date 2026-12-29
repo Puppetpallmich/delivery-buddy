@@ -215,18 +215,13 @@ private fun StopCard(vm: MainViewModel, s: Stop) {
             }
             Text("Call reminder", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(s.remind == Remind.LOCATION, { vm.edit(s.id) { it.copy(remind = Remind.LOCATION) } }, { Text("When close") })
-                FilterChip(s.remind == Remind.TIME, { if (s.dueAt == null) pickTime = true; vm.edit(s.id) { it.copy(remind = Remind.TIME) } }, { Text("By time") })
-                FilterChip(s.remind == Remind.OFF, { vm.edit(s.id) { it.copy(remind = Remind.OFF) } }, { Text("Don't") })
+                FilterChip(s.remind == Remind.LOCATION, { vm.edit(s.id) { it.copy(remind = Remind.LOCATION) } }, { Text(Remind.LOCATION.chip) })
+                FilterChip(s.remind == Remind.TIME, { if (s.dueAt == null) pickTime = true; vm.edit(s.id) { it.copy(remind = Remind.TIME) } }, { Text(Remind.TIME.chip) })
+                FilterChip(s.remind == Remind.OFF, { vm.edit(s.id) { it.copy(remind = Remind.OFF) } }, { Text(Remind.OFF.chip) })
             }
-            when (s.remind) {
-                Remind.LOCATION -> NumberField("Miles away", s.miles) { v -> vm.edit(s.id) { it.copy(miles = v) } }
-                Remind.TIME -> {
-                    NumberField("Minutes before", s.minutesBefore.toDouble(), whole = true) { v -> vm.edit(s.id) { it.copy(minutesBefore = v.toInt()) } }
-                    s.remindAt?.let { Text("Reminder at ${clock(it)}") }
-                }
-                Remind.OFF -> Unit
-            }
+            if (s.usesTime) NumberField("Minutes before", s.minutesBefore.toDouble(), whole = true) { v -> vm.edit(s.id) { it.copy(minutesBefore = v.toInt()) } }
+            if (s.usesMiles) NumberField("Miles away", s.miles) { v -> vm.edit(s.id) { it.copy(miles = v) } }
+            if (s.usesTime) Text(s.reminderText())
         }
     }
     if (pickTime) {
@@ -271,9 +266,7 @@ private fun LazyListScope.runPage(vm: MainViewModel, data: Data) {
                 Text(when {
                     s.visited -> "Done"
                     s.reminded -> "Reminder already popped up"
-                    s.remind == Remind.LOCATION -> "Reminder at ${trim(s.miles)} miles away"
-                    s.remind == Remind.TIME -> "Reminder at ${clock(s.remindAt ?: 0)}"
-                    else -> "No reminder"
+                    else -> s.reminderText()
                 })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.phone.isNotBlank()) Button({ placeCall(ctx, s.phone) }) { Text("Call ${s.phone}") }
@@ -391,7 +384,6 @@ private fun TextField2(label: String, value: String, modifier: Modifier, type: K
     OutlinedTextField(text, { text = it; onChange(it) }, modifier.onFocusChanged { focused = it.isFocused }, label = { Text(label) }, singleLine = type == KeyboardType.Phone, isError = error, keyboardOptions = KeyboardOptions(keyboardType = type))
 }
 
-private fun trim(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 
 @Composable
 private fun NumberField(label: String, value: Double, whole: Boolean = false, onChange: (Double) -> Unit) {

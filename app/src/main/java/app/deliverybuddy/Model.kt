@@ -39,6 +39,17 @@ data class Stop(
     val title: String get() = name.ifBlank { address }
 }
 
+// What each kind of call reminder uses, and how it's described on screen.
+val Stop.usesTime get() = remind == Remind.TIME
+val Stop.usesMiles get() = remind == Remind.LOCATION
+val Remind.chip get() = when (this) { Remind.LOCATION -> "When close"; Remind.TIME -> "By time"; Remind.OFF -> "Don't" }
+fun Stop.reminderText() = when (remind) {
+    Remind.LOCATION -> "Reminder at ${trim(miles)} miles away"
+    Remind.TIME -> "Reminder at ${remindAt?.let(::clock) ?: "a delivery time you still need to set"}"
+    Remind.OFF -> "No reminder"
+}
+fun trim(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
+
 data class Run(val startedAt: Long, val source: String, val returnToStore: Boolean)
 
 data class Data(val stops: List<Stop> = emptyList(), val run: Run? = null)

@@ -78,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             stops.isEmpty() -> "Add at least one delivery."
             stops.size > 40 -> "That's too many stops for one run. The limit is 40."
             stops.any { it.remind == Remind.TIME && it.dueAt == null } -> "Set a delivery time for ${stops.first { it.remind == Remind.TIME && it.dueAt == null }.title}, or remind by distance instead."
-            stops.any { it.remind == Remind.LOCATION && it.miles <= 0 } -> "Set a reminder distance above 0 for ${stops.first { it.remind == Remind.LOCATION && it.miles <= 0 }.title}."
+            stops.any { it.usesMiles && it.miles <= 0 } -> "Set a reminder distance above 0 for ${stops.first { it.usesMiles && it.miles <= 0 }.title}."
             else -> null
         }
         if (problem != null) { message.value = problem; return }
