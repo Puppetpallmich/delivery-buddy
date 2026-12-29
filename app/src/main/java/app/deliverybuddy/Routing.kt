@@ -165,5 +165,6 @@ object Approach {
         return Result(visited, fire)
     }
 
-    private fun wants(s: Stop) = s.remind == Remind.LOCATION && !s.reminded
+    /** Timed reminders count too, so getting there early doesn't mean the call comes too late. */
+    private fun wants(s: Stop) = s.usesMiles && !s.reminded && !s.visited
 }

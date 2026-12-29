@@ -127,6 +127,7 @@ object Reminders {
     fun fire(ctx: Context, id: Long, miles: Double? = null) {
         val s = Repo.data.value.stops.firstOrNull { it.id == id } ?: return
         if (s.reminded || Repo.data.value.run == null) return
+        if (miles == null && s.visited) return // the clock ran out on a delivery that's already done
         Repo.updateStop(id) { it.copy(reminded = true) }
         show(ctx, s, if (miles != null) "%.1f miles away".format(Locale.US, miles) else "Delivery at ${clock(s.dueAt ?: 0)}")
     }
