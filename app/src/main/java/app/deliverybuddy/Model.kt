@@ -63,8 +63,8 @@ fun trim(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else
 /** [prompted] is how far the "start next part" popups have got; see [Parts]. [part] is the last part opened in Maps. */
 data class Run(val startedAt: Long, val source: String, val returnToStore: Boolean, val prompted: Int = 0, val part: Int = 1)
 
-/** [expected] is how many deliveries the store's screen said there are. */
-data class Data(val stops: List<Stop> = emptyList(), val run: Run? = null, val expected: Int? = null)
+/** [expected] is how many deliveries the store's screen said there are. [driver] is whose list it is; it goes when the customers do. */
+data class Data(val stops: List<Stop> = emptyList(), val run: Run? = null, val expected: Int? = null, val driver: String = "")
 
 data class Settings(
     val store: String = "",
@@ -103,7 +103,7 @@ object Repo {
         val next = f(_data.value)
         _data.value = next
         val e = prefs.edit()
-        if (next.stops.isEmpty() && next.run == null && next.expected == null) e.remove("data").remove("touched")
+        if (next.stops.isEmpty() && next.run == null && next.expected == null && next.driver.isEmpty()) e.remove("data").remove("touched")
         else e.putString("data", write(next)).putLong("touched", System.currentTimeMillis())
         e.apply()
     }
@@ -149,6 +149,7 @@ object Repo {
             }
         }))
         d.expected?.let { put("expected", it) }
+        if (d.driver.isNotEmpty()) put("driver", d.driver)
         d.run?.let { put("run", JSONObject().put("at", it.startedAt).put("source", it.source).put("back", it.returnToStore).put("prompted", it.prompted).put("part", it.part)) }
     }.toString()
 
@@ -166,7 +167,7 @@ object Repo {
                 )
             },
             j.optJSONObject("run")?.let { Run(it.getLong("at"), it.optString("source"), it.optBoolean("back", true), it.optInt("prompted"), it.optInt("part", 1)) },
-            if (j.has("expected")) j.getInt("expected") else null,
+            if (j.has("expected")) j.getInt("expected") else null, j.optString("driver"),
         )
     }
 

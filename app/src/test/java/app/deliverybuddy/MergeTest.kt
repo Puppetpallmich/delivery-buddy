@@ -40,4 +40,15 @@ class MergeTest : FakeScreen() {
         assertEquals("", Data(s + Stop(9, "typed in"), expected = 3).countWarning())
         assertEquals("", tooMany(40)); assertEquals("You have 43 deliveries, and one run can take 40. Remove 3 and do them in a second run.", tooMany(43))
     }
+
+    @Test fun anotherDriversList() {
+        fun named(name: String) = OrderParser.read(listOf(line("Assigned Driver", 10, 0), line(name, 10, 100), line("Select Order To View", 480, 100), line("Left At 5:45 PM With 2 Delivery's", 850, 100)) + header + body(two.toList()))
+        assertEquals("Jamie Testdriver", named("Jamie Testdriver 217-555-0147").driver); assertEquals("Jamie Testdriver", named("Jamie Testdriver").driver); assertEquals("", named("217-555-0147").driver)
+        for (s in listOf(named("Jamie Testdriver"), named("Jamie Testdriver 217-555-0147"))) assertTrue(s.orders.all { it.name == "" && "Jamie" !in it.address && "0147" !in it.phone })
+        assertEquals("Jamie Testdriver", page(8, 0..7).driver)
+        assertTrue(Readings.differentDriver("Jamie Testdriver", "Robin Sample")); assertTrue(Readings.differentDriver("Dana Adams", "Dana Novak"))
+        for (same in listOf("Jamle Testdrlver", "JamieTestdriver", "Jamie Test", "Jamie Testdr ver", "", "Ja")) assertFalse(same, Readings.differentDriver("Jamie Testdriver", same))
+        val d = add(add(Data(), named("Jamie Testdriver")), OrderParser.read(listOf(line("Robin Sample", 10, 100), line("Select Order To View", 480, 100)) + header + body(rows(0..2).toList())))
+        assertEquals("Robin Sample", d.driver); assertNull(d.expected); assertEquals("Jamie Testdriver", add(Data(driver = "Jamie Testdriver"), named("")).driver)
+    }
 }

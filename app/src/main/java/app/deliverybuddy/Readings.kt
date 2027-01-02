@@ -15,7 +15,7 @@ object Readings {
         val orders = main.orders.map { o ->
             combine(o, others.mapNotNull { list -> list.maxByOrNull { alike(o, it) }?.takeIf { alike(o, it) >= 2 }?.also { list.remove(it) } }, others.size)
         }
-        return main.copy(orders = cities(orders), expected = vote(all.mapNotNull { it.expected }), skipped = all.minOf { it.skipped })
+        return main.copy(orders = cities(orders), expected = vote(all.mapNotNull { it.expected }), skipped = all.minOf { it.skipped }, driver = vote(all.map { it.driver }.filter { it.isNotEmpty() }) ?: "")
     }
 
     private fun alike(a: ScannedOrder, b: ScannedOrder): Int =
@@ -75,6 +75,13 @@ object Readings {
             val real = count.entries.filter { it.value >= 2 && it.value > count[city]!! && apart(it.key, city) in 1..2 && it.key.length >= 6 }.maxByOrNull { it.value }?.key ?: return@map o
             o.copy(address = o.address.removeSuffix(city) + real)
         }
+    }
+
+    /** Two names that can't be the same one read twice. Missing or cut-off names never count as different. */
+    fun differentDriver(a: String, b: String): Boolean {
+        val x = plain(a); val y = plain(b)
+        if (x.length < 4 || y.length < 4 || x in y || y in x) return false
+        return apart(x, y) > 0.4 * maxOf(x.length, y.length)
     }
 
     private fun apart(a: String, b: String): Int {

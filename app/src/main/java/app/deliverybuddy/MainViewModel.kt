@@ -20,6 +20,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** What the app is busy doing, or null. */
     val busy = MutableStateFlow<String?>(null)
     val message = MutableStateFlow<String?>(null)
+    /** A photo of another driver's list, waiting for a yes or no. */
+    val otherDriver = MutableStateFlow<Scan?>(null)
     /** Set once a route is ready and the screen should open Maps. */
     val launchRun = MutableStateFlow(false)
     /** The part of the route the driver asked for, until any unfinished earlier stops are settled. */
@@ -34,7 +36,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Taking one off on purpose lowers the count to expect, unless it was one too many. */
     fun remove(id: Long) = Repo.update { d ->
         val s = d.stops.firstOrNull { it.id == id }; val e = d.expected
-        d.copy(stops = d.stops.filterNot { it.id == id }, expected = if (e != null && s != null && s.listed && d.stops.count { it.listed } <= e) (e - 1).takeIf { it > 0 } else e)
+        val left = d.stops.filterNot { it.id == id }
+        if (left.none { it.listed } && d.run == null) Data(left) else d.copy(stops = left, expected = if (e != null && s != null && s.listed && d.stops.count { it.listed } <= e) (e - 1).takeIf { it > 0 } else e)
     }
     fun edit(id: Long, f: (Stop) -> Stop) = Repo.updateStop(id) { old ->
         f(old).let { if (it.address != old.address) it.copy(lat = null, lon = null, found = "", warning = "") else it }.settleNotes()
@@ -50,21 +53,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scan(uri: Uri) = work("Reading the photo…") {
         try {
-            val now = System.currentTimeMillis()
             val scan = scanner.read(uri)
             if (scan.orders.isEmpty()) { message.value = "No addresses found in that photo. Try again closer up, straight on, and without glare."; return@work }
-            var id = maxOf(newId(), now)
-            Repo.update { d ->
-                Merge.add(d, scan) { o -> val due = o.time?.resolve(now); blank(id++).copy(dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION) }
-            }
-            val count = data.value.countWarning()
-            message.value = listOf(
-                count,
-                // The count already covers rows that were missed.
-                if (scan.skipped > 0 && count.isEmpty() && data.value.expected == null) (if (scan.skipped == 1) "One row" else "${scan.skipped} rows") + " in the list couldn't be read. Take another picture, closer up." else "",
-                tooMany(data.value.stops.count { it.listed }),
-            ).filter { it.isNotEmpty() }.joinToString("\n\n").ifEmpty { null }
+            if (data.value.stops.any { it.listed } && Readings.differentDriver(data.value.driver, scan.driver)) { otherDriver.value = scan; return@work }
+            add(scan)
         } finally { photoDir().listFiles()?.forEach { it.delete() } }
+    }
+
+    fun addOtherDriver(yes: Boolean) { val scan = otherDriver.value; otherDriver.value = null; if (yes && scan != null) add(scan) }
+
+    private fun add(scan: Scan) {
+        val now = System.currentTimeMillis()
+        var id = maxOf(newId(), now)
+        Repo.update { d ->
+            Merge.add(d, scan) { o -> val due = o.time?.resolve(now); blank(id++).copy(dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION) }
+        }
+        val count = data.value.countWarning()
+        message.value = listOf(
+            count,
+            // The count already covers rows that were missed.
+            if (scan.skipped > 0 && count.isEmpty() && data.value.expected == null) (if (scan.skipped == 1) "One row" else "${scan.skipped} rows") + " in the list couldn't be read. Take another picture, closer up." else "",
+            tooMany(data.value.stops.count { it.listed }),
+        ).filter { it.isNotEmpty() }.joinToString("\n\n").ifEmpty { null }
     }
 
     fun saveStore(address: String, onDone: () -> Unit = {}) = work("Finding the store…") {

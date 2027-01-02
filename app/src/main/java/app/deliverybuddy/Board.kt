@@ -5,8 +5,9 @@ import kotlin.math.abs
 /**
  * What one photo showed. [expected] is how many deliveries the screen itself says there are, if it does.
  * [skipped] is how many rows in the middle of the list had nothing readable on them.
+ * [driver] is whose list it is, when the name at the top can be read.
  */
-data class Scan(val orders: List<ScannedOrder>, val expected: Int? = null, val skipped: Int = 0, val board: Boolean = false)
+data class Scan(val orders: List<ScannedOrder>, val expected: Int? = null, val skipped: Int = 0, val board: Boolean = false, val driver: String = "")
 
 /**
  * Reads an "assigned driver" list: one row per order with OrderID, Address, City, Phone, and Amount, in a table with no
@@ -139,7 +140,16 @@ object Board {
             if (number == null) notes += OrderParser.NO_PHONE else if (!number.second || !mine(numbers).all { it.sure }) notes += CHECK_PHONE
             ScannedOrder(listOf(street, city).filter { it.isNotEmpty() && street.isNotEmpty() }.joinToString(", "), number?.first ?: "", "", null, notes.joinToString(" "), id)
         }
-        return Scan(orders, expected, skipped, true)
+        return Scan(orders, expected, skipped, true, driver(text, top, h))
+    }
+
+    /** The name at the left of the bar over the table. It may have the driver's own phone number after it. */
+    private fun driver(text: List<TextLine>, top: Float?, h: Float): String {
+        val bar = text.filter { Regex("select order|left at\\b", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }
+        if (top == null || bar.isEmpty()) return ""
+        return text.filter { l -> !CHROME.containsMatchIn(l.text) && !Regex("""\b(?:select|to view|left|with|delivery)\b""", RegexOption.IGNORE_CASE).containsMatchIn(l.text) && !isHeading(l.text) && bar.any { l.cy - it.cy < h && it.cy - l.cy < 3 * h && l.left < it.left + 2 * h } }
+            .map { l -> l to l.text.split(" ").filter { w -> w.none(Char::isDigit) && w.count(Char::isLetter) >= 2 }.take(3).joinToString(" ").trim('-', '.', ',') }
+            .filter { (_, name) -> name.count(Char::isLetter) >= 4 }.minByOrNull { it.first.left }?.second ?: ""
     }
 
     private class Row(val cells: MutableList<Cell>, val street: MutableList<Cell> = mutableListOf(), val loose: Boolean = false) {

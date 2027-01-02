@@ -113,6 +113,7 @@ private fun Root(vm: MainViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val other by vm.otherDriver.collectAsStateWithLifecycle()
     val launch by vm.launchRun.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -165,6 +166,11 @@ private fun Root(vm: MainViewModel) {
     }
 
     busy?.let { AlertDialog(onDismissRequest = {}, confirmButton = {}, text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Spacer(Modifier.width(16.dp)); Text(it) } }) }
+    other?.let { scan -> AlertDialog(
+        onDismissRequest = {}, title = { Text("This screen is for a different driver") },
+        text = { Text("It says ${scan.driver}. The list so far is for ${data.driver}. Add these orders too?") },
+        confirmButton = { TextButton({ vm.addOtherDriver(true) }) { Text("Add them") } }, dismissButton = { TextButton({ vm.addOtherDriver(false) }) { Text("Don't add") } },
+    ) }
     message?.let { AlertDialog(onDismissRequest = { vm.message.value = null }, confirmButton = { TextButton({ vm.message.value = null }) { Text("OK") } }, text = { Text(it) }) }
 }
 

@@ -15,7 +15,9 @@ object Merge {
                 stops += blank(o).copy(address = o.address, phone = o.phone, name = o.name, orderId = o.orderId, scanNote = join(o.note, if (clash) "Another delivery here has the same order number, ${o.orderId}. Check both." else ""))
             } else { open -= stops[i].id; stops[i] = fill(stops[i], o, blank(o).dueAt) }
         }
-        return data.copy(stops = stops, expected = scan.expected ?: data.expected)
+        // Two drivers' lists together: neither screen's count fits any more.
+        val mixed = Readings.differentDriver(data.driver, scan.driver) && data.stops.any { it.listed }
+        return data.copy(stops = stops, expected = if (mixed) null else scan.expected ?: data.expected, driver = scan.driver.ifEmpty { data.driver })
     }
 
     private fun plain(s: String) = Readings.plain(s)
