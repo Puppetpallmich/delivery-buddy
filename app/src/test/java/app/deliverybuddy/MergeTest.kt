@@ -51,4 +51,15 @@ class MergeTest : FakeScreen() {
         val d = add(add(Data(), named("Jamie Testdriver")), OrderParser.read(listOf(line("Robin Sample", 10, 100), line("Select Order To View", 480, 100)) + header + body(rows(0..2).toList())))
         assertEquals("Robin Sample", d.driver); assertNull(d.expected); assertEquals("Jamie Testdriver", add(Data(driver = "Jamie Testdriver"), named("")).driver)
     }
+
+    @Test fun anotherKindOfListDoesNotHideAMissingOrder() {
+        val cards = OrderParser.read(listOf(line("22 Pine St, St Clair", 10, 10), line("217-555-0170", 10, 40)))
+        assertFalse(cards.board); assertEquals(1, cards.orders.size)
+        for (d in listOf(add(add(Data(), page(3, 0..1)), cards), add(add(Data(), cards), page(3, 0..1)))) {
+            assertEquals(3, d.stops.size); assertTrue(d.countWarning(), "2 were found" in d.countWarning())
+        }
+        // Typed in by hand does count.
+        val typed = add(Data(), page(3, 0..1)).let { it.copy(stops = it.stops + Stop(99, address = "22 Pine St")) }
+        assertEquals("", typed.countWarning())
+    }
 }

@@ -12,8 +12,8 @@ object Merge {
             val i = stops.indexOfFirst { it.id in open && same(it, o, scan.board) }
             if (i < 0) {
                 val clash = o.orderId.isNotEmpty() && stops.any { it.orderId == o.orderId }
-                stops += blank(o).copy(address = o.address, phone = o.phone, name = o.name, orderId = o.orderId, scanNote = join(o.note, if (clash) "Another delivery here has the same order number, ${o.orderId}. Check both." else ""))
-            } else { open -= stops[i].id; stops[i] = fill(stops[i], o, blank(o).dueAt) }
+                stops += blank(o).copy(address = o.address, phone = o.phone, name = o.name, orderId = o.orderId, elsewhere = !scan.board, scanNote = join(o.note, if (clash) "Another delivery here has the same order number, ${o.orderId}. Check both." else ""))
+            } else { open -= stops[i].id; stops[i] = fill(stops[i], o, blank(o).dueAt).let { if (scan.board) it.copy(elsewhere = false) else it } }
         }
         // Two drivers' lists together: neither screen's count fits any more.
         val mixed = Readings.differentDriver(data.driver, scan.driver) && data.stops.any { it.listed }
@@ -59,7 +59,7 @@ val Stop.listed get() = address.isNotBlank() || phone.isNotBlank() || orderId.is
 /** Whether the screen's own count ("With 14 Delivery's") matches what's listed. Blank when it does, or when there was no count. */
 fun Data.countWarning(): String {
     val want = expected ?: return ""
-    val have = stops.count { it.listed }; val scanned = stops.count { it.orderId.isNotBlank() }
+    val have = stops.count { it.listed && !it.elsewhere }; val scanned = stops.count { it.orderId.isNotBlank() && !it.elsewhere }
     fun n(i: Int) = if (i == 1) "1 delivery" else "$i deliveries"
     return when {
         have < want -> "The screen says ${n(want)}, but ${if (have == 1) "1 was" else "$have were"} found. Take another picture of the rest."

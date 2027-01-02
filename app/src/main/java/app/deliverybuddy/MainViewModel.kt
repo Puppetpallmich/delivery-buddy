@@ -37,7 +37,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(id: Long) = Repo.update { d ->
         val s = d.stops.firstOrNull { it.id == id }; val e = d.expected
         val left = d.stops.filterNot { it.id == id }
-        if (left.none { it.listed } && d.run == null) Data(left) else d.copy(stops = left, expected = if (e != null && s != null && s.listed && d.stops.count { it.listed } <= e) (e - 1).takeIf { it > 0 } else e)
+        if (left.none { it.listed } && d.run == null) Data(left) else d.copy(stops = left, expected = if (e != null && s != null && s.listed && !s.elsewhere && d.stops.count { it.listed && !it.elsewhere } <= e) (e - 1).takeIf { it > 0 } else e)
     }
     fun edit(id: Long, f: (Stop) -> Stop) = Repo.updateStop(id) { old ->
         f(old).let { if (it.address != old.address) it.copy(lat = null, lon = null, found = "", warning = "") else it }.settleNotes()
