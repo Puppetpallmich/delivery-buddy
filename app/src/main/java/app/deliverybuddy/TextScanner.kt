@@ -1,6 +1,7 @@
 package app.deliverybuddy
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -19,7 +20,20 @@ class TextScanner(context: Context) {
 
     suspend fun read(image: Uri): Scan = withContext(Dispatchers.Default) {
         val input = InputImage.fromFilePath(app, image)
-        OrderParser.read(Level.level(text(input)))
+        val first = text(input)
+        val scan = OrderParser.read(Level.level(first))
+        val picture = input.bitmapInternal
+        if (!scan.board || picture == null) return@withContext scan
+        // Read it again at other sizes, and compare. Small text is enlarged instead of shrunk.
+        val size = first.map { it.height }.sorted()[first.size / 2]
+        val scans = mutableListOf(scan)
+        for (s in if (size >= 30) listOf(0.5f, 0.75f) else listOf(1.5f, 0.8f)) {
+            val w = (picture.width * s).toInt(); val h = (picture.height * s).toInt()
+            if (w.toLong() * h > 40_000_000L) continue
+            val scaled = Bitmap.createScaledBitmap(picture, w, h, true)
+            scans += OrderParser.read(Level.level(text(InputImage.fromBitmap(scaled, input.rotationDegrees))))
+        }
+        Readings.agree(scans.filter { it.board })
     }
 
     private suspend fun text(input: InputImage): List<RawText> {
