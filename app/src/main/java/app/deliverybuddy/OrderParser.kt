@@ -2,13 +2,13 @@ package app.deliverybuddy
 
 import kotlin.math.abs
 
-/** One line of text found in the photo, with its box in (straightened) image pixels. */
-data class TextLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float) {
+/** One line of text found in the photo, with its box in (straightened) image pixels. [sure] is how certain the reader was of the least certain digit, 0 to 1. */
+data class TextLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val words: List<TextLine> = emptyList(), val sure: Float = 1f) {
     val cy get() = (top + bottom) / 2
     val h get() = bottom - top
 }
 
-data class ScannedOrder(val address: String, val phone: String, val name: String, val time: ClockTime?, val note: String)
+data class ScannedOrder(val address: String, val phone: String, val name: String, val time: ClockTime?, val note: String, val orderId: String = "")
 
 /**
  * Turns the text in a photo of a delivery screen into orders. Works on tables (one order per row)
@@ -37,7 +37,7 @@ object OrderParser {
     private val CITY_STATE = Regex(""",\s*(?:$STATE)$""")
     private val UNIT_LINE = Regex("""^$UNIT$""", RegexOption.IGNORE_CASE)
     private val DUE = Regex("""due|deliver|promis|want|ready by|sched|for\b""", RegexOption.IGNORE_CASE)
-    private val NOT_DUE = Regex("""placed|ordered|order time|received|elapsed|in at|created""", RegexOption.IGNORE_CASE)
+    private val NOT_DUE = Regex("""placed|ordered|order time|received|elapsed|left at|in at|created""", RegexOption.IGNORE_CASE)
     private val NAME = Regex("""^[A-Z][A-Za-z.'-]*(?:,?\s+[A-Z][A-Za-z.'-]*){0,3}$""")
     private val NOT_NAME = Regex(
         """\b(?:order|orders|deliver(?:y|ies|ed)?|phone|address|time|due|customer|name|driver|total|status|ready|paid|cash|card|credit|online|web|store|out|new|open|late|assigned|dispatch|call|map|cust|tip|catering|pending|route|promise|notes?|am|pm|pizza|burger|fries|salad|soup|turkey|ham|beef|club|chips|pickle|cookie|drink|combo|sub)\b""",
@@ -46,7 +46,12 @@ object OrderParser {
 
     private class Hit<T>(val value: T, val line: TextLine, val score: Int = 0)
 
-    fun parse(input: List<TextLine>): List<ScannedOrder> {
+    fun parse(input: List<TextLine>) = read(input).orders
+
+    fun read(input: List<TextLine>): Scan = Board.read(input) ?: Scan(other(input))
+
+    /** Any other screen: cards, or a table with due times and names. */
+    private fun other(input: List<TextLine>): List<ScannedOrder> {
         val lines = input.filter { it.text.isNotBlank() }.sortedWith(compareBy({ it.cy }, { it.left }))
         val phones = mutableListOf<Hit<String>>()
         val times = mutableListOf<Hit<ClockTime>>()

@@ -47,7 +47,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scan(uri: Uri) = work("Reading the photo…") {
         try {
             val now = System.currentTimeMillis()
-            val orders = OrderParser.parse(scanner.read(uri))
+            val orders = scanner.read(uri).orders
             if (orders.isEmpty()) { message.value = "No addresses found in that photo. Try again closer up, straight on, and without glare."; return@work }
             Repo.update { d ->
                 val stops = d.stops.filter { it.address.isNotBlank() || it.phone.isNotBlank() }.toMutableList()

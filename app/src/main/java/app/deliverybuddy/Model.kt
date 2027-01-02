@@ -40,6 +40,7 @@ data class Stop(
     /** Drops "nothing was read" notes once the driver has filled that in. */
     fun settleNotes(): Stop {
         var n = scanNote
+        if (address.isNotBlank()) n = n.replace(Board.NO_ADDRESS, "")
         if (phone.isNotBlank()) n = n.replace(OrderParser.NO_PHONE, "")
         if (dueAt != null) n = n.replace(OrderParser.NO_TIME, "")
         return if (n == scanNote) this else copy(scanNote = n.trim())
