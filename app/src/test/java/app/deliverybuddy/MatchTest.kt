@@ -112,6 +112,10 @@ class MatchTest {
         assertEquals(listOf(false, true, false, false), r.map { it.note.isNotEmpty() })
     }
 
+    @Test fun twoOrdersToOneAddressWithTheirOwnNumbersBothStay() {
+        val r = OrderParser.parse(table(all) + line("22 Pine St", 200, 260) + line("217-555-0119", 800, 258))
+        assertEquals(5, r.size); assertEquals(listOf("217-555-0112", "217-555-0119"), r.filter { it.address == "22 Pine St" }.map { it.phone })
+    }
     @Test fun notesGoAwayOnceFilledIn() {
         val s = Stop(1, scanNote = OrderParser.NO_PHONE + " " + OrderParser.NO_TIME)
         assertEquals(OrderParser.NO_TIME, s.copy(phone = "2").settleNotes().scanNote)

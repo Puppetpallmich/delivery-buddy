@@ -123,7 +123,10 @@ object OrderParser {
             )
             ScannedOrder(
                 full[i], phoneFor[i]?.first ?: "", name, timeFor[i]?.first, notes.joinToString(" "))
-        }.distinctBy { it.address.lowercase() }
+        }.let { all ->
+            // The same address twice is one order shown twice, unless each has its own phone number.
+            all.filterIndexed { i, o -> all.take(i).none { it.address.equals(o.address, true) && (it.phone == o.phone || it.phone.isEmpty() || o.phone.isEmpty()) } }
+        }
     }
 
     private fun isName(t: String) = t.length in 3..32 && NAME.matches(t) && !CITY_STATE.containsMatchIn(t) && !NOT_NAME.containsMatchIn(t)
