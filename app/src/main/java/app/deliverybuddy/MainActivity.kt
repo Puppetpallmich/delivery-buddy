@@ -230,6 +230,7 @@ private fun StopCard(vm: MainViewModel, s: Stop) {
     val needsLook = s.warning.isNotBlank() && s.acceptedFor != s.address
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (s.orderId.isNotBlank()) Text("Order ${s.orderId}", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextField2("Address", s.address, Modifier.weight(1f), error = needsLook) { v -> vm.edit(s.id) { it.copy(address = v) } }
                 IconButton({ vm.remove(s.id) }) { Icon(Icons.Filled.Close, "Remove this stop") }

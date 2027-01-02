@@ -34,6 +34,8 @@ data class Stop(
     val etaAt: Long? = null,
     val reminded: Boolean = false,
     val visited: Boolean = false,
+    /** The order number on the store's screen. */
+    val orderId: String = "",
 ) {
     val remindAt: Long? get() = if (remind == Remind.TIME) dueAt?.minus(minutesBefore * 60_000L) else null
     val title: String get() = name.ifBlank { address }
@@ -142,7 +144,7 @@ object Repo {
                 s.dueAt?.let { put("dueAt", it) }; put("remind", s.remind.name); put("miles", s.miles); put("min", s.minutesBefore)
                 s.lat?.let { put("lat", it) }; s.lon?.let { put("lon", it) }; put("found", s.found); put("warning", s.warning)
                 put("accepted", s.acceptedFor); put("note", s.scanNote); s.etaAt?.let { put("eta", it) }
-                put("reminded", s.reminded); put("visited", s.visited)
+                put("reminded", s.reminded); put("visited", s.visited); put("order", s.orderId)
             }
         }))
         d.run?.let { put("run", JSONObject().put("at", it.startedAt).put("source", it.source).put("back", it.returnToStore).put("prompted", it.prompted).put("part", it.part)) }
@@ -158,7 +160,7 @@ object Repo {
                     o.getLong("id"), o.optString("address"), o.optString("phone"), o.optString("name"), o.lng("dueAt"),
                     Remind.valueOf(o.optString("remind", "LOCATION")), o.optDouble("miles", 0.5), o.optInt("min", 5),
                     o.dbl("lat"), o.dbl("lon"), o.optString("found"), o.optString("warning"), o.optString("accepted"),
-                    o.optString("note"), o.lng("eta"), o.optBoolean("reminded"), o.optBoolean("visited"),
+                    o.optString("note"), o.lng("eta"), o.optBoolean("reminded"), o.optBoolean("visited"), o.optString("order"),
                 )
             },
             j.optJSONObject("run")?.let { Run(it.getLong("at"), it.optString("source"), it.optBoolean("back", true), it.optInt("prompted"), it.optInt("part", 1)) },

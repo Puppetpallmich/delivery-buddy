@@ -1,0 +1,36 @@
+package app.deliverybuddy
+
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Several photos of one list. */
+class MergeTest : FakeScreen() {
+    private fun rows(r: IntRange) = r.map { Row("${400 + it}", "${100 + it} Oak Ave", "St Clair", "217-555-01${10 + it}") }.toTypedArray()
+    private fun page(n: Int, r: IntRange) = OrderParser.read(top(n) + header + body(rows(r).toList()))
+    private var next = 1L
+    private fun add(d: Data, s: Scan) = Merge.add(d, s) { Stop(next++) }
+
+    @Test fun overlappingPages() {
+        val one = add(Data(), page(40, 0..19))
+        val two = add(add(one, page(40, 17..36)), page(40, 20..39))
+        assertEquals((0..39).map { "${400 + it}" }, two.stops.map { it.orderId }); assertTrue(two.stops.all { it.scanNote.isEmpty() })
+        assertEquals(two.stops, add(two, page(40, 0..19)).stops)
+    }
+    @Test fun twoOrdersToOneAddressSurviveASecondPhoto() {
+        val both = scan(two[0], Row("413", "800 Oak Ave", "St Clair", "217-555-0110")); val d = add(add(Data(), both), both)
+        assertEquals(listOf("412", "413"), d.stops.map { it.orderId })
+    }
+    @Test fun secondPhotoFillsInTheGaps() {
+        val first = add(Data(), scan(Row("412", "", "St Clair", "217-555-0110"), Row("415", "1500 Maple St", "Saint Clair", "")))
+        assertTrue(first.stops.all { it.scanNote.isNotEmpty() })
+        val d = add(first, scan(*two)); assertEquals(2, d.stops.size); assertTrue(d.stops.all { it.scanNote.isEmpty() })
+        assertEquals("800 Oak Ave, St Clair", d.stops[0].address); assertEquals("217-555-0111", d.stops[1].phone)
+    }
+    @Test fun photosThatDisagreeGetAWarning() {
+        val d = add(add(Data(), scan(*two)), scan(Row("412", "800 Oak Ave", "St Clair", "217-555-0119"), two[1]))
+        assertEquals(2, d.stops.size); assertEquals("217-555-0110", d.stops[0].phone); assertTrue("217-555-0119" in d.stops[0].scanNote)
+        // Same number, but nothing else fits: a misread number, so neither order is dropped.
+        val e = add(add(Data(), scan(two[0])), scan(Row("412", "22 Pine St", "St Clair", "217-555-0113")))
+        assertEquals(2, e.stops.size); assertTrue("same order number" in e.stops[1].scanNote)
+    }
+}

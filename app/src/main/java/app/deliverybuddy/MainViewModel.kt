@@ -47,21 +47,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun scan(uri: Uri) = work("Reading the photo…") {
         try {
             val now = System.currentTimeMillis()
-            val orders = scanner.read(uri).orders
-            if (orders.isEmpty()) { message.value = "No addresses found in that photo. Try again closer up, straight on, and without glare."; return@work }
+            val scan = scanner.read(uri)
+            if (scan.orders.isEmpty()) { message.value = "No addresses found in that photo. Try again closer up, straight on, and without glare."; return@work }
+            var id = maxOf(newId(), now)
             Repo.update { d ->
-                val stops = d.stops.filter { it.address.isNotBlank() || it.phone.isNotBlank() }.toMutableList()
-                var id = maxOf(newId(), now)
-                for (o in orders) {
-                    val due = o.time?.resolve(now)
-                    val i = stops.indexOfFirst { it.address.equals(o.address, ignoreCase = true) }
-                    if (i >= 0) stops[i] = stops[i].let {
-                        val filled = (it.phone.isBlank() && o.phone.isNotBlank()) || (it.dueAt == null && due != null)
-                        it.copy(phone = it.phone.ifBlank { o.phone }, name = it.name.ifBlank { o.name }, dueAt = it.dueAt ?: due, scanNote = if (filled) o.note else it.scanNote).settleNotes()
-                    }
-                    else stops += blank(id++).copy(address = o.address, phone = o.phone, name = o.name, dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION, scanNote = o.note)
-                }
-                d.copy(stops = stops)
+                Merge.add(d, scan) { o -> val due = o.time?.resolve(now); blank(id++).copy(dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION) }
             }
         } finally { photoDir().listFiles()?.forEach { it.delete() } }
     }
@@ -82,6 +72,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             store == null -> "Set the store address in Settings first."
             stops.isEmpty() -> "Add at least one delivery."
             stops.size > 40 -> "That's too many stops for one run. The limit is 40."
+            data.value.stops.any { it.listed && it.address.isBlank() } -> "One delivery has no address. Type it in, or remove it."
             stops.any { it.remind == Remind.TIME && it.dueAt == null } -> "Set a delivery time for ${stops.first { it.remind == Remind.TIME && it.dueAt == null }.title}, or remind by distance instead."
             stops.any { it.usesMiles && it.miles <= 0 } -> "Set a reminder distance above 0 for ${stops.first { it.usesMiles && it.miles <= 0 }.title}."
             else -> null
