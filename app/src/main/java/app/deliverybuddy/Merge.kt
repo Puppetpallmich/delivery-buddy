@@ -1,5 +1,7 @@
 package app.deliverybuddy
 
+const val MAX_STOPS = 40
+
 /** Adds the orders from another photo to the ones already listed. Pages of a long list overlap, so the same order often shows up twice. */
 object Merge {
     fun add(data: Data, scan: Scan, blank: (ScannedOrder) -> Stop): Data {
@@ -13,7 +15,7 @@ object Merge {
                 stops += blank(o).copy(address = o.address, phone = o.phone, name = o.name, orderId = o.orderId, scanNote = join(o.note, if (clash) "Another delivery here has the same order number, ${o.orderId}. Check both." else ""))
             } else { open -= stops[i].id; stops[i] = fill(stops[i], o, blank(o).dueAt) }
         }
-        return data.copy(stops = stops)
+        return data.copy(stops = stops, expected = scan.expected ?: data.expected)
     }
 
     private fun plain(s: String) = Readings.plain(s)
@@ -51,3 +53,17 @@ object Merge {
 
 /** A blank card the driver hasn't typed in yet doesn't count. */
 val Stop.listed get() = address.isNotBlank() || phone.isNotBlank() || orderId.isNotBlank()
+
+/** Whether the screen's own count ("With 14 Delivery's") matches what's listed. Blank when it does, or when there was no count. */
+fun Data.countWarning(): String {
+    val want = expected ?: return ""
+    val have = stops.count { it.listed }; val scanned = stops.count { it.orderId.isNotBlank() }
+    fun n(i: Int) = if (i == 1) "1 delivery" else "$i deliveries"
+    return when {
+        have < want -> "The screen says ${n(want)}, but ${if (have == 1) "1 was" else "$have were"} found. Take another picture of the rest."
+        scanned > want -> "The screen says ${n(want)}, but $scanned are listed. Check for one that's in here twice."
+        else -> ""
+    }
+}
+
+fun tooMany(count: Int) = if (count <= MAX_STOPS) "" else "You have $count deliveries, and one run can take $MAX_STOPS. Remove ${count - MAX_STOPS} and do ${if (count - MAX_STOPS == 1) "it" else "them"} in a second run."

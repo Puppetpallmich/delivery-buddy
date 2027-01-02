@@ -11,9 +11,9 @@ class MergeTest : FakeScreen() {
     private fun add(d: Data, s: Scan) = Merge.add(d, s) { Stop(next++) }
 
     @Test fun overlappingPages() {
-        val one = add(Data(), page(40, 0..19))
+        val one = add(Data(), page(40, 0..19)); assertEquals("The screen says 40 deliveries, but 20 were found. Take another picture of the rest.", one.countWarning())
         val two = add(add(one, page(40, 17..36)), page(40, 20..39))
-        assertEquals((0..39).map { "${400 + it}" }, two.stops.map { it.orderId }); assertTrue(two.stops.all { it.scanNote.isEmpty() })
+        assertEquals((0..39).map { "${400 + it}" }, two.stops.map { it.orderId }); assertEquals("", two.countWarning()); assertTrue(two.stops.all { it.scanNote.isEmpty() })
         assertEquals(two.stops, add(two, page(40, 0..19)).stops)
     }
     @Test fun twoOrdersToOneAddressSurviveASecondPhoto() {
@@ -32,5 +32,12 @@ class MergeTest : FakeScreen() {
         // Same number, but nothing else fits: a misread number, so neither order is dropped.
         val e = add(add(Data(), scan(two[0])), scan(Row("412", "22 Pine St", "St Clair", "217-555-0113")))
         assertEquals(2, e.stops.size); assertTrue("same order number" in e.stops[1].scanNote)
+    }
+    @Test fun countWarnings() {
+        val s = List(3) { Stop(it + 1L, "${it + 1} Oak Ave", orderId = "40$it") }
+        assertEquals("The screen says 2 deliveries, but 3 are listed. Check for one that's in here twice.", Data(s, expected = 2).countWarning())
+        assertEquals("", Data(s + Stop(9), expected = 3).countWarning()); assertEquals("", Data(s).countWarning())
+        assertEquals("", Data(s + Stop(9, "typed in"), expected = 3).countWarning())
+        assertEquals("", tooMany(40)); assertEquals("You have 43 deliveries, and one run can take 40. Remove 3 and do them in a second run.", tooMany(43))
     }
 }

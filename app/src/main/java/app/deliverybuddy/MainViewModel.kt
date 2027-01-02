@@ -31,7 +31,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun blank(id: Long) = settings.value.let { Stop(id = id, miles = it.miles, minutesBefore = it.minutesBefore) }
 
     fun addStop() = Repo.update { it.copy(stops = it.stops + blank(newId())) }
-    fun remove(id: Long) = Repo.update { d -> d.copy(stops = d.stops.filterNot { it.id == id }) }
+    /** Taking one off on purpose lowers the count to expect, unless it was one too many. */
+    fun remove(id: Long) = Repo.update { d ->
+        val s = d.stops.firstOrNull { it.id == id }; val e = d.expected
+        d.copy(stops = d.stops.filterNot { it.id == id }, expected = if (e != null && s != null && s.listed && d.stops.count { it.listed } <= e) (e - 1).takeIf { it > 0 } else e)
+    }
     fun edit(id: Long, f: (Stop) -> Stop) = Repo.updateStop(id) { old ->
         f(old).let { if (it.address != old.address) it.copy(lat = null, lon = null, found = "", warning = "") else it }.settleNotes()
     }
@@ -53,6 +57,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Repo.update { d ->
                 Merge.add(d, scan) { o -> val due = o.time?.resolve(now); blank(id++).copy(dueAt = due, remind = if (due != null) Remind.TIME else Remind.LOCATION) }
             }
+            val count = data.value.countWarning()
+            message.value = listOf(
+                count,
+                // The count already covers rows that were missed.
+                if (scan.skipped > 0 && count.isEmpty() && data.value.expected == null) (if (scan.skipped == 1) "One row" else "${scan.skipped} rows") + " in the list couldn't be read. Take another picture, closer up." else "",
+                tooMany(data.value.stops.count { it.listed }),
+            ).filter { it.isNotEmpty() }.joinToString("\n\n").ifEmpty { null }
         } finally { photoDir().listFiles()?.forEach { it.delete() } }
     }
 
@@ -71,7 +82,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val problem = when {
             store == null -> "Set the store address in Settings first."
             stops.isEmpty() -> "Add at least one delivery."
-            stops.size > 40 -> "That's too many stops for one run. The limit is 40."
+            stops.size > MAX_STOPS -> tooMany(stops.size)
             data.value.stops.any { it.listed && it.address.isBlank() } -> "One delivery has no address. Type it in, or remove it."
             stops.any { it.remind == Remind.TIME && it.dueAt == null } -> "Set a delivery time for ${stops.first { it.remind == Remind.TIME && it.dueAt == null }.title}, or remind by distance instead."
             stops.any { it.usesMiles && it.miles <= 0 } -> "Set a reminder distance above 0 for ${stops.first { it.usesMiles && it.miles <= 0 }.title}."

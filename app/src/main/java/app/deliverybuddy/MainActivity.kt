@@ -196,6 +196,8 @@ private fun LazyListScope.stopsPage(vm: MainViewModel, data: Data) {
             TextButton({ vm.clear() }) { Text("Clear all") }
         }
     }
+    val warning = listOf(data.countWarning(), tooMany(data.stops.count { it.listed })).filter { it.isNotEmpty() }.joinToString("\n")
+    if (warning.isNotEmpty()) item { Text(warning, color = MaterialTheme.colorScheme.error) }
     items(data.stops, key = { it.id }) { StopCard(vm, it) }
     item { StartButton(vm, data) }
 }
@@ -213,11 +215,13 @@ private fun StartButton(vm: MainViewModel, data: Data) {
         else vm.startRun()
     }
     Button({
-        val missing = data.stops.filter { it.address.isNotBlank() && it.phone.filter(Char::isDigit).length !in 10..11 }
-        if (missing.isEmpty()) go() else ask = missing.joinToString("\n") { "• ${it.title}" }
+        fun list(title: String, which: List<Stop>) = if (which.isEmpty()) null else title + "\n" + which.joinToString("\n") { "• ${it.title.ifBlank { "Order ${it.orderId}" }}" }
+        val stops = data.stops.filter { it.address.isNotBlank() }; val noPhone = stops.filter { it.phone.filter(Char::isDigit).length !in 10..11 }
+        val look = listOfNotNull(data.countWarning().ifEmpty { null }, list("Phone number missing or incomplete:", noPhone), list("Red note not checked yet:", stops.filter { it.scanNote.isNotBlank() && it !in noPhone }))
+        if (look.isEmpty()) go() else ask = look.joinToString("\n\n")
     }, Modifier.fillMaxWidth().height(64.dp)) { Text("Looks right. Open Google Maps", style = MaterialTheme.typography.titleMedium) }
     ask?.let { AlertDialog(
-        onDismissRequest = { ask = null }, title = { Text("Phone number missing or incomplete") }, text = { Text(it) },
+        onDismissRequest = { ask = null }, title = { Text("Check before you go") }, text = { Text(it, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton({ ask = null; go() }) { Text("Go anyway") } }, dismissButton = { TextButton({ ask = null }) { Text("Fix it") } },
     ) }
 }
