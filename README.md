@@ -35,8 +35,8 @@ The app opens on the **Set up** screen. Everything here can be changed later in 
 
 ## Doing a run
 
-1. Tap **Take a picture of the delivery screen**. You can also use **Pick a photo** or **Type one in**.
-2. Check every address, phone number and time against the screen. Photos can be misread, and one wrong digit means the wrong house. A red note marks a phone number the app couldn't read, or one it isn't sure belongs to that address.
+1. Tap **Take a picture of the delivery screen**. You can also use **Pick a photo** or **Type one in**. Get the whole table in the picture, hold the phone straight on, and move the mouse pointer off the table first. If the list goes on for more pages, take a picture of each one. Overlap is fine: an order that shows up twice is only added once.
+2. Check every address, phone number and time against the screen. Photos can be misread, and one wrong digit means the wrong house. A red note marks a phone number the app couldn't read, or one it isn't sure belongs to that address. It also marks anything that was hard to read. If the screen says how many deliveries there are, the app tells you when some are missing. One run can take up to 40 stops.
 3. To change when a delivery's call reminder goes off, tap the arrow on its card.
 4. Tap **Looks right. Open Google Maps**. The app puts the stops in order and opens the route.
 5. When a call card pops up over Maps, tap **Call** or **Dismiss**. If you leave it open, it closes when you mark the stop done or drive away from it.
